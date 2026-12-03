@@ -29,14 +29,13 @@ const lookup = actionRef("pstack.pr.binding", {
 
 const lanes = new Set(["authoring-a-skill", "autopilot-full", "autopilot-stack", "benny-reproduce", "bug-fix", "feature", "perf-issue", "refactoring", "visual-parity"]);
 
-function trustedLane(journal: JournalReader, home: string, run: string, invocation: string, execution?: string): boolean {
+function trustedLane(journal: JournalReader, home: string, run: string): boolean {
   const started = journal.find({ type: RunStarted.name, field: "run", equals: run })
-    .find(row => row.actor.kind === "handler" && row.actor.invocation === invocation);
-  if (!started?.cause) return false;
-  const cause = journal.get(started.cause);
-  if (cause?.type !== RunRequested.name) return false;
-  const request = RunRequested.schema.parse(cause.data);
-  if (request.run !== run || (execution !== undefined && (request.execution ?? run) !== execution)) return false;
+    .find(row => row.actor.kind === "host");
+  const requested = journal.find({ type: RunRequested.name, field: "run", equals: run }).at(-1);
+  if (!started || !requested) return false;
+  const request = RunRequested.schema.parse(requested.data);
+  if (request.run !== run) return false;
   const { workflow, version, file } = RunStarted.schema.parse(started.data);
   if (!workflow || !version || request.workflow !== workflow || request.version !== version || request.file !== file) return false;
   if (storedEntry(home, workflow, version) !== file) return false;
@@ -59,9 +58,8 @@ export function registerPrBindings(api: PluginApi): void {
     async run(input, ctx) {
       const journal = api.journal?.();
       const principal = ctx.caller.kind === "client" ? ctx.caller.principal : undefined;
-      const execution = principal?.kind === "run" ? principal.id : undefined;
-      const run = execution && runIdOfPrincipal(execution);
-      if (!journal || !execution || !run || !ctx.invocation || !trustedLane(journal, api.home(), run, ctx.invocation, execution)) {
+      const run = principal?.kind === "run" ? runIdOfPrincipal(principal.id) : undefined;
+      if (!journal || !run || principal?.id !== run || !trustedLane(journal, api.home(), run)) {
         throw new Error("only a registered pstack authoring lane can bind a pull request");
       }
       const row = await ctx.emit(Bound, { ...input, run });
@@ -78,7 +76,12 @@ export function registerPrBindings(api: PluginApi): void {
         if (input.before !== undefined && row.seq >= input.before) continue;
         const receipt = Bound.schema.parse(row.data);
         if (receipt.number !== input.number || receipt.repo.host !== input.repo.host || receipt.repo.path !== input.repo.path) continue;
-        if (row.actor.kind !== "handler" || !trustedLane(journal, api.home(), receipt.run, row.actor.invocation)) continue;
+        const boundByRun =
+          row.actor.kind === "client" &&
+          row.actor.issuedBy === "pstack" &&
+          row.actor.principal?.kind === "run" &&
+          row.actor.principal.id === receipt.run;
+        if (!boundByRun || !trustedLane(journal, api.home(), receipt.run)) continue;
         if (binding && (JSON.stringify(binding.author) !== JSON.stringify(receipt.author) || JSON.stringify(binding.worktree) !== JSON.stringify(receipt.worktree))) return {};
         binding = receipt;
       }
