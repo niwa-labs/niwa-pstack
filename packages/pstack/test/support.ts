@@ -16,7 +16,7 @@ import { forge, secret } from "@niwa-labs/forge";
 import { plan } from "@niwa-labs/plan";
 import { AGENT, BUILTIN_WORKFLOW } from "@niwa-labs/plugin";
 import type { AgentOffer, BuiltinWorkflow, CallerBinding, Plugin } from "@niwa-labs/plugin";
-import { harnessList, sessionAsk, sessionEnd, sessionStart } from "@niwa-labs/sessions/records";
+import { harnessList, sessionAsk, sessionEnd, sessionHandoff, sessionStart } from "@niwa-labs/sessions/records";
 import { connect, connectAsOwner, createNiwa, eventually, git, historyRead, plugin, requests, timers, workflow } from "@niwa-labs/testing";
 import type { Host } from "@niwa-labs/testing";
 
@@ -251,6 +251,15 @@ function fakeSessions(harnesses: Harnesses): Binding {
         return { ended };
       },
     }));
+    api.action(action(sessionHandoff, {
+      recovery: "repeat",
+      effect: "write",
+      world: "niwa",
+      run: ({ session: id }) => {
+        const [, session] = harnesses.lookup(id);
+        return { transferred: !session.ended };
+      },
+    }));
   });
   return Object.assign(made_, {
     bind: (fallback?: CallerBinding): CallerBinding => (caller) => {
@@ -331,6 +340,8 @@ export interface PstackHostOptions {
   readonly ci?: { readonly head?: string; readonly mergeResult?: string };
   /** More plugins, installed before the workflow module. */
   readonly plugins?: readonly Plugin[];
+  /** Hooks run before matching pstack actions execute, for fault/denial injection in tests. */
+  readonly beforeAction?: Readonly<Record<string, () => void | Promise<void>>>;
 }
 
 /**
@@ -390,13 +401,27 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
   const ci = { head: options.ci?.head ?? "success", mergeResult: options.ci?.mergeResult ?? "success" };
   const host = createNiwa({ home });
   const pstack = pstackPlugin({ roles: options.roles ?? ROLES, forges: [FORGE_HOST], ...(options.extensions === undefined ? {} : { extensions: options.extensions }), ...(options.benny === false ? {} : { benny: { repo: { host: FORGE_HOST, path: PROJECT, local: repo } } }) });
-  if (options.onlyBuiltins) {
+  if (options.onlyBuiltins || options.beforeAction) {
     const setup = pstack.setup;
-    pstack.setup = api => setup({ ...api, offer(key, value) {
-      if (key.name !== BUILTIN_WORKFLOW.name) return api.offer(key, value);
-      const builtin = value as BuiltinWorkflow;
-      if (options.onlyBuiltins?.includes(builtin.name)) api.offer(BUILTIN_WORKFLOW, { ...builtin, gated: false });
-    } });
+    pstack.setup = api => setup({
+      ...api,
+      offer(key, value) {
+        if (!options.onlyBuiltins || key.name !== BUILTIN_WORKFLOW.name) return api.offer(key, value);
+        const builtin = value as BuiltinWorkflow;
+        if (options.onlyBuiltins.includes(builtin.name)) api.offer(BUILTIN_WORKFLOW, { ...builtin, gated: false });
+      },
+      action(declared) {
+        const before = options.beforeAction?.[declared.name];
+        if (before === undefined) return api.action(declared);
+        api.action({
+          ...declared,
+          run: async (input, ctx) => {
+            await before();
+            return declared.run(input, ctx);
+          },
+        });
+      },
+    });
   }
   host.use(
     requests(),

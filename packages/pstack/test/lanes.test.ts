@@ -4,9 +4,9 @@
 
 import { afterEach, expect, test } from "bun:test";
 
-import { deny, grant, principalOf } from "@niwa-labs/core";
+import { DeniedError, grant, principalOf } from "@niwa-labs/core";
 import { sessionStart } from "@niwa-labs/sessions/records";
-import { connect, plugin } from "@niwa-labs/testing";
+import { connect } from "@niwa-labs/testing";
 
 import { UNGATED, gatedOf, scriptOf } from "../src/catalog.ts";
 import { goDigest, goSubject } from "../src/policy.ts";
@@ -323,7 +323,7 @@ test("a resumed registered lane binds the open PR and its next head under the st
   let interrupt = true;
   const made = await pstackHost({
     onlyBuiltins: ["multi-phase-plan", "autopilot-stack", "shipping"],
-    plugins: [plugin("interrupt-receipt", api => api.guard(pstackPrBind, () => interrupt ? deny("fixture interruption after PR opened") : undefined))],
+    beforeAction: { [pstackPrBind.name]: () => { if (interrupt) throw new DeniedError("fixture interruption after PR opened"); } },
   });
   hosts.push(made);
   made.harnesses.answers = defaultAnswers(made);
@@ -334,12 +334,15 @@ test("a resumed registered lane binds the open PR and its next head under the st
   const args = { ...made.fixture, task: "Do it.", plan: planned.plan.of };
   const timeoutMs = 30_000;
   const started = await made.host.call("workflow.start" as never, { id: flows["autopilot-stack"]!.id, args, wait: true, timeoutMs } as never) as { run: string };
-  expect(started).toMatchObject({ state: "paused" });
+  expect(started).toMatchObject({ state: "paused", reason: "fixture interruption after PR opened" });
   const lane = `node-${planned.nodes[0]!.id}`;
   const from = `@${lane}.owner.label:${lane}-pr-bind`;
-  expect(started).toMatchObject({ reason: expect.stringContaining(from) });
+  expect((await recordsOf(made.host, "workflow.run.paused")).map(row => row.data)).toContainEqual(expect.objectContaining({
+    run: started.run,
+    key: from,
+  }));
   expect(started).not.toHaveProperty("waiting");
-  expect((await recordsOf(made.host, "niwa.step.outcome")).map(row => row.data)).toContainEqual(expect.objectContaining({
+  expect((await recordsOf(made.host, "workflow.step.settled")).map(row => row.data)).toContainEqual(expect.objectContaining({
     key: from,
     outcome: { status: "denied", reason: "fixture interruption after PR opened" },
   }));
@@ -347,7 +350,7 @@ test("a resumed registered lane binds the open PR and its next head under the st
   const opened = [...made.project.mrs.values()][0]!;
   expect(await recordsOf(made.host, "pstack.pr.bound")).toHaveLength(0);
   interrupt = false;
-  await made.asOwner("workflow.resume", { run: started.run, from });
+  await made.asOwner("workflow.resume", { run: started.run });
   const result = await made.host.call("workflow.wait" as never, { run: started.run, timeoutMs } as never) as { state: string; outcome?: { status: string; result: { nodes: Array<{ node: string; pr: number; head: string; author: unknown }> } } };
   expect(result.state).toBe("finished");
   expect(result.outcome?.status).toBe("done");
@@ -373,11 +376,11 @@ test("a resumed registered lane binds the open PR and its next head under the st
   expect(shipped.prs[0].missing.map((one: { name: string }) => one.name)).toEqual(["gates", "live"]);
 
   // The unarchived source has the same code, name and grants. Its inherited origin must not authorize it.
-  const beforeRevision = (await recordsOf(made.host, "niwa.step.outcome")).at(-1)?.seq ?? 0;
-  await made.asOwner("workflow.revise", { run: started.run, file: scriptOf("autopilot-stack"), from });
-  const revised = await made.host.call("workflow.wait" as never, { run: started.run, timeoutMs } as never) as { outcome?: { status: string }; reason?: string };
+  const beforeRevision = (await recordsOf(made.host, "workflow.step.settled")).at(-1)?.seq ?? 0;
+  const revisedRun = await made.asOwner("workflow.revise", { run: started.run, file: scriptOf("autopilot-stack"), from }) as { run: string };
+  const revised = await made.host.call("workflow.wait" as never, { run: revisedRun.run, timeoutMs } as never) as { outcome?: { status: string }; reason?: string };
   expect(revised).toMatchObject({ state: "paused" });
-  const failures = await recordsOf(made.host, "niwa.step.outcome");
+  const failures = await recordsOf(made.host, "workflow.step.settled");
   expect(failures.filter(row => row.seq > beforeRevision).map(row => row.data)).toContainEqual(expect.objectContaining({
     key: from,
     outcome: expect.objectContaining({ status: "failed", error: expect.stringContaining("only a registered pstack authoring lane can bind a pull request") }),
@@ -389,7 +392,7 @@ test("a resumed registered lane binds the open PR and its next head under the st
 test("a registered lane surfaces an unrelated owner refusal while the audit sleeps", async () => {
   const made = await pstackHost({
     onlyBuiltins: ["multi-phase-plan", "autopilot-stack"],
-    plugins: [plugin("interrupt-author", api => api.guard(pstackAuthorOptions, () => deny("fixture author grant refused")))],
+    beforeAction: { [pstackAuthorOptions.name]: () => { throw new DeniedError("fixture author grant refused"); } },
   });
   hosts.push(made);
   made.harnesses.answers = defaultAnswers(made);
@@ -399,15 +402,20 @@ test("a registered lane surfaces an unrelated owner refusal while the audit slee
   const timeoutMs = 30_000;
   const started = await made.host.call("workflow.start" as never, {
     id: flows["autopilot-stack"]!.id, args: { ...made.fixture, task: "Do it.", plan: planned.plan.of }, wait: true, timeoutMs,
-  } as never);
+  } as never) as { run: string };
   const lane = `node-${planned.nodes[0]!.id}`;
   const key = `@${lane}.owner.label:${lane}-build-author-options`;
-  expect(started).toMatchObject({ state: "paused", reason: expect.stringContaining(key) });
-  expect(started).not.toHaveProperty("waiting");
-  expect((await recordsOf(made.host, "timer.sleep.requested")).map(row => row.data)).toContainEqual(expect.objectContaining({
-    key: expect.stringContaining(`@${lane}.audit.label:${lane}-audit-sleep-1`),
+  expect(started).toMatchObject({ state: "paused", reason: "fixture author grant refused" });
+  expect((await recordsOf(made.host, "workflow.run.paused")).map(row => row.data)).toContainEqual(expect.objectContaining({
+    run: started.run,
+    key,
   }));
-  expect((await recordsOf(made.host, "niwa.step.outcome")).map(row => row.data)).toContainEqual(expect.objectContaining({
+  expect(started).not.toHaveProperty("waiting");
+  expect((await recordsOf(made.host, "workflow.step.started")).map(row => row.data)).toContainEqual(expect.objectContaining({
+    key: expect.stringContaining(`@${lane}.audit.label:${lane}-audit-sleep-1`),
+    wait: expect.objectContaining({ kind: "timer" }),
+  }));
+  expect((await recordsOf(made.host, "workflow.step.settled")).map(row => row.data)).toContainEqual(expect.objectContaining({
     key,
     outcome: { status: "denied", reason: "fixture author grant refused" },
   }));
