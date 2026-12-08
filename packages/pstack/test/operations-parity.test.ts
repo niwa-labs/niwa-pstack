@@ -217,7 +217,7 @@ test("Pickup journals a head-bound handoff and dispatches only Babysit's read-on
 
 test("Cleanup inventory keeps a pinned checkout even with a matching host merge record", async () => {
   const { calls } = runtime({
-    "git.worktree.list": () => ({ items: [{ ...tree, state: "ok", remote: project, dirty: false, sessions: [] }] }),
+    "git.worktree.list": () => ({ items: [{ ...tree, state: "ok", remote: project, dirty: false }] }),
     "pstack.pr.binding": () => ({ binding: { worktree: tree } }),
     "git.worktree.remove": () => ({ id: tree.id, removed: true }),
   });

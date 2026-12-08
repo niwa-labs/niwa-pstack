@@ -28,7 +28,7 @@ const manual = z.strictObject({
 });
 
 const kept = z.strictObject({ id: z.string(), why: z.string() });
-type Tree = { id: string; path: string; repo?: string; state: string; sessions?: string[]; dirty?: boolean; head?: string; remote?: { host: string; path: string } };
+type Tree = { id: string; path: string; repo?: string; state: string; dirty?: boolean; head?: string; remote?: { host: string; path: string } };
 
 export default workflow(
   {
@@ -48,7 +48,6 @@ export default workflow(
       const result = { removed: [] as string[], kept: [] as Array<{ id: string; why: string }>, inventory };
       if (!prune) {
         result.kept = trees.map(tree => ({ id: tree.id, why: tree.state !== "ok" ? `Checkout state: ${tree.state}.`
-          : tree.sessions?.length ? "A Niwa session is using the checkout."
           : tree.dirty !== false ? "The checkout has local changes or its cleanliness is unknown."
           : "A matching merge and current protected paths have not been supplied." }));
         return result;
@@ -62,7 +61,7 @@ export default workflow(
         const checked = await cleanMerge({ id, repo, number: pr, head }, `selected-${pr}-${selected.size}-`, (worktree, checkout, local) => {
           const tree = byPath.get(checkout);
           if (!tree || local !== repo.local || tree.id !== worktree || tree.state !== "ok") return "No matching registered checkout in the inventory.";
-          if (protectedPaths.has(checkout) || tree.sessions?.length) return "The checkout is pinned or still in use.";
+          if (protectedPaths.has(checkout)) return "The checkout is pinned.";
           if (tree.dirty !== false) return "The checkout has local changes or its cleanliness is unknown.";
           return undefined;
         });
