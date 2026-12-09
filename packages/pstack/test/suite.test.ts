@@ -18,7 +18,7 @@ afterEach(async () => {
 }, 30_000);
 
 async function served(change: (answers: Answers) => Answers = (answers) => answers): Promise<PstackHost> {
-  const made = await pstackHost();
+  const made = await pstackHost({ gated: true });
   made.harnesses.answers = change(defaultAnswers(made));
   hosts.push(made);
   await registeredAll(made.host, gatedOf(true).length + UNGATED.length);
@@ -50,6 +50,26 @@ const startSuite = async (made: PstackHost) => {
     outcome?: { status: string; result?: any };
   };
 };
+
+test("by default playbooks register accepted and ready to run without suite promotion", async () => {
+  const made = await pstackHost({ benny: false });
+  hosts.push(made);
+  await registeredAll(made.host, gatedOf(false).length + UNGATED.length);
+  const all = await builtins(made.host);
+  for (const { name } of gatedOf(false)) {
+    expect((await versionsOf(made, all[name]?.id ?? "")).map((one) => one.candidate)).toEqual([undefined]);
+  }
+  await eventually(
+    async () => {
+      const installations = (await made.host.call("workflow.installation.list" as never, {} as never)) as {
+        items: Array<{ builtin?: { name?: string } }>;
+      };
+      return installations.items.some((one) => one.builtin?.name === "worktree-cleanup");
+    },
+    20_000,
+    "ungated worktree-cleanup was not installed",
+  );
+}, 60_000);
 
 test("a first install shows the entry and the playbooks as candidates and runs none of them", async () => {
   const made = await served();

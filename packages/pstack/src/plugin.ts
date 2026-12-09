@@ -30,6 +30,8 @@ export interface PstackOptions {
   readonly forges?: readonly string[];
   /** Benny, who triages issue reports and reproduces and fixes confirmed bugs: off unless given. */
   readonly benny?: BennyOptions;
+  /** Gate built-in playbooks as candidates until the suite promotes them. Default: false. */
+  readonly gated?: boolean;
 }
 
 /** What Benny is given: the repository the reports are about. */
@@ -72,10 +74,17 @@ export function pstackPlugin(options: PstackOptions): Plugin {
         );
       }
     }
+    const gated = options.gated === true;
     for (const one of gatedOf(options.benny !== undefined)) {
       // Entry and Suite need the same scoped rules as the Feature child they can start.
       const script = withResearch && (one.name === "feature" || one.name === "entry") ? `${one.name}-with-research` : one.name;
-      api.offer(BUILTIN_WORKFLOW, { name: one.name, file: scriptOf(script), description: one.description, gated: true, ...(one.triggers === undefined ? {} : { triggers: one.triggers }) });
+      api.offer(BUILTIN_WORKFLOW, {
+        name: one.name,
+        file: scriptOf(script),
+        description: one.description,
+        ...(gated ? { gated: true } : {}),
+        ...(one.triggers === undefined ? {} : { triggers: one.triggers }),
+      });
     }
     api.offer(BUILTIN_WORKFLOW, { ...SUITE_BUILTIN, file: scriptOf(withResearch ? "suite-with-research" : SUITE_BUILTIN.name), suite: true });
     if (withResearch) registerResearch(api, research);

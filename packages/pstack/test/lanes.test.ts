@@ -22,7 +22,7 @@ afterEach(async () => {
 
 /** A host whose set was tried and promoted by the suite, answering as `change` says from then on. */
 async function promoted(options: PstackHostOptions = {}, change: (answers: Answers) => Answers = (answers) => answers): Promise<PstackHost> {
-  const made = await pstackHost(options);
+  const made = await pstackHost({ gated: true, ...options });
   hosts.push(made);
   made.harnesses.answers = defaultAnswers(made);
   await registeredAll(made.host, gatedOf(true).length + UNGATED.length);

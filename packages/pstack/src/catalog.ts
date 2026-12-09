@@ -2,9 +2,8 @@
  * The built-in workflows pstack ships: the entry, one script per upstream playbook, the upstream sync, and the suite
  * that tries a new set of them before the host runs it.
  *
- * Every script but the suite is gated: a new version of it comes in as a candidate, and the host runs it only once
- * the suite has run its scenarios on the candidates and promoted the set. The suite itself is not gated, for it is
- * what promotes.
+ * By default built-in playbooks are offered ready to run. When `gated: true` is enabled on pstack, every script
+ * but the suite comes in as a candidate until the suite has run its scenarios on the candidates and promoted the set.
  */
 
 import { fileURLToPath } from "node:url";

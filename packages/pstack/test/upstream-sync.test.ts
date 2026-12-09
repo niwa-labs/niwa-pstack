@@ -206,10 +206,12 @@ test("texts the assembled map still cannot make equal to it are not a finished s
   expect(result.summary.textProblems).toBeGreaterThan(0);
 }, 120_000);
 
-test("the sync is gated like the playbooks: a new version of it is a candidate that starts on nothing", async () => {
+test("the sync is gated like the playbooks when gating is enabled", async () => {
   expect(GATED.map((one) => one.name)).toContain(SYNC);
   expect(UNGATED.map((one) => one.name)).not.toContain(SYNC);
-  const { made } = await synced();
+  const made = await pstackHost({ benny: false, gated: true });
+  hosts.push(made);
+  await registeredAll(made.host, gatedOf(false).length + UNGATED.length);
   const id = (await builtins(made.host))[SYNC]?.id;
   await expect(made.host.call("workflow.start" as never, { id, args: {} } as never)).rejects.toThrow("candidate");
 }, 60_000);

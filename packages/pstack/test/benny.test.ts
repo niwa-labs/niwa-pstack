@@ -16,7 +16,7 @@ afterEach(async () => {
 }, 30_000);
 
 async function served(benny = true): Promise<PstackHost> {
-  const made = await pstackHost(benny ? {} : { benny: false });
+  const made = await pstackHost(benny ? { gated: true } : { benny: false, gated: true });
   hosts.push(made);
   made.harnesses.answers = defaultAnswers(made);
   await registeredAll(made.host, gatedOf(benny).length + UNGATED.length);

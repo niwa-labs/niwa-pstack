@@ -340,6 +340,8 @@ export interface PstackHostOptions {
   readonly ci?: { readonly head?: string; readonly mergeResult?: string };
   /** More plugins, installed before the workflow module. */
   readonly plugins?: readonly Plugin[];
+  /** Gate built-in playbooks behind suite promotion. Default: false. */
+  readonly gated?: boolean;
   /** Hooks run before matching pstack actions execute, for fault/denial injection in tests. */
   readonly beforeAction?: Readonly<Record<string, () => void | Promise<void>>>;
 }
@@ -400,7 +402,13 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
   const ports = fakePorts(options.withoutPorts ?? []);
   const ci = { head: options.ci?.head ?? "success", mergeResult: options.ci?.mergeResult ?? "success" };
   const host = createNiwa({ home });
-  const pstack = pstackPlugin({ roles: options.roles ?? ROLES, forges: [FORGE_HOST], ...(options.extensions === undefined ? {} : { extensions: options.extensions }), ...(options.benny === false ? {} : { benny: { repo: { host: FORGE_HOST, path: PROJECT, local: repo } } }) });
+  const pstack = pstackPlugin({
+    roles: options.roles ?? ROLES,
+    forges: [FORGE_HOST],
+    ...(options.gated === undefined ? {} : { gated: options.gated }),
+    ...(options.extensions === undefined ? {} : { extensions: options.extensions }),
+    ...(options.benny === false ? {} : { benny: { repo: { host: FORGE_HOST, path: PROJECT, local: repo } } }),
+  });
   if (options.onlyBuiltins || options.beforeAction) {
     const setup = pstack.setup;
     pstack.setup = api => setup({
