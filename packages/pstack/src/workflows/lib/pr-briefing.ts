@@ -31,7 +31,7 @@ export async function prBriefing(key: string, opts: {
   const patch = await gitRun(key + "-patch", cwd, ["diff", "--no-ext-diff", "--no-textconv", fork, head, "--"]);
   if (patch.exit !== 0 || fork === head || patch.out.trim() === "") throw new Error("The PR has no readable committed diff against its base");
   const written = await api().ask({
-    ...seatOptions(opts.writer), mode: "ask", cwd, visible: [], label: key,
+    ...seatOptions(opts.writer), mode: "ask", cwd, visible: [], key,
     schema: z.strictObject({
       title: z.string().regex(/^[a-z]+\([^)\r\n]+\): [^\r\n]+$/).max(120),
       sections: z.array(z.strictObject({

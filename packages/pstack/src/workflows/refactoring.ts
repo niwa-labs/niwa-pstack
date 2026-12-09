@@ -9,13 +9,12 @@ import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { deliverDecision } from "./lib/decision-delivery.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { reshape } from "./lib/refactor-evidence.ts";
-import { api, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/refactoring.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const framed = z.strictObject({ contract: z.string().min(1).max(4000), pin: z.string().min(1).max(2000), target: z.string().min(1).max(4000) });
 const handoff = z.strictObject({ route: z.enum(["feature", "figure-it-out"]), why: z.string().min(1).max(4000) });
@@ -65,11 +64,11 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async ({ task, repo, worktrees, base, figureItOut }) => {
+  async ({ task, repo, worktrees, base, figureItOut }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
     const lane = { playbook: text, repo, base, worktrees, roles: seats, task };
     const execute = async (got: import("zod").z.output<typeof framed>, broad = false) => {
-      phase("Build");
+      niwa.phase("Build");
       const prepared = await reshape({ ...lane, ...got, broad });
       if (prepared.status === "stopped") return { ...prepared, framed: got };
       const done = await deliverDecision("change", {
@@ -86,13 +85,13 @@ export default workflow(
         : { playbook: "refactoring" as const, args: { ...args, figureItOut: true } };
       const result = { status: "handoff" as const, route, why, next };
       if (!(figureItOut && route === "figure-it-out") &&
-          (!offer || !await api().ask.confirm(`Continue to ${route}?\n\n${why}`, { label: "handoff-" + route }))) return result;
+          (!offer || !await niwa.ask.confirm(`Continue to ${route}?\n\n${why}`, { key: "handoff-" + route }))) return result;
       if (route === "feature") {
         const built = await runBuiltin("feature", "feature", args);
         return { ...result, continuation: z.json().parse(built) };
       }
       const { oneWayDesign, ...shaped } = await frame(text, {
-        task, repo, roles: seats, schema: broadFrame, label: "figure-it-out", ask: [
+        task, repo, roles: seats, schema: broadFrame, key: "figure-it-out", ask: [
           "Trace and quantify the cross-cutting reshape. Frame the unchanged behavior, a falsifiable baseline capture, and the structure to change. Lead with the most uncertain phases. Obtain architectural advice first for irreversible boundary decisions.",
           "Set oneWayDesign when there is an irreversible or contested boundary decision. Mechanical work with a settled shape needs no new consultation.",
           why,
@@ -107,7 +106,7 @@ export default workflow(
       }
       return execute(shaped, true);
     };
-    phase("Frame");
+    niwa.phase("Frame");
     if (figureItOut) return redirect({ kind: "handoff", route: "figure-it-out", why: task });
     const scopeDecision = await frame(text, { task, repo, roles: seats, schema: scope, ask: [
       "For a focused reshape, name the behavior contract, the test or harness that pins it, and the target shape. Mark crossesBoundary true if the target crosses a function boundary.",
@@ -116,9 +115,9 @@ export default workflow(
     if (scopeDecision.kind === "handoff") return redirect(scopeDecision);
     const { kind: _kind, crossesBoundary, ...got } = scopeDecision;
     if (crossesBoundary) {
-      const target = await api().ask({
+      const target = await niwa.ask({
         ...seatOptions(seats.reviewer), mode: "ask", cwd: repo.local,
-        schema: z.strictObject({ target: framed.shape.target, contested: z.boolean().optional() }), label: "architect",
+        schema: z.strictObject({ target: framed.shape.target, contested: z.boolean().optional() }), key: "architect",
       }, brief(stepTag("refactoring", "architect"), text, task, [
         "Act as the delegated architect. Trace the boundary and its callers. Specify the target types, signatures, ownership, migration wave and equivalence checks. Work read-only and preserve the pinned contract.",
         "Mark contested when viable competing shapes remain.",
@@ -129,7 +128,7 @@ export default workflow(
       }) : target;
       const lead = await frame(text, { task, repo, roles: seats, schema: z.discriminatedUnion("kind", [
         z.strictObject({ kind: z.literal("reshape"), target: framed.shape.target }), redirected,
-      ]), label: "approve-shape", ask: [
+      ]), key: "approve-shape", ask: [
         "Choose the final behavior-preserving structure using the architect's evidence, or return a handoff if the proposed shape needs broader design work.",
         JSON.stringify({ ...got, proposed }),
       ] });
@@ -137,5 +136,5 @@ export default workflow(
       got.target = lead.target;
     }
     return execute(got);
-  },
+  }),
 );

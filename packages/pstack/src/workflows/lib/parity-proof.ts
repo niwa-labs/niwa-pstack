@@ -13,7 +13,7 @@ export function evidenceSchema() {
 }
 
 export async function capture(key: string, cwd: string, cmd: string[], timeout = 120_000): Promise<ReturnType<typeof evidenceSchema>["_output"]> {
-  const result = await api().call("proc.run", { cmd, cwd, timeout }, { label: key });
+  const result = await api().call("proc.run", { cmd, cwd, timeout }, { key });
   return { exit: result.exit, tail: result.tail, complete: result.exit !== null && !result.truncated && !result.outputCut, artifact: result.output ?? null };
 }
 
@@ -44,20 +44,20 @@ export async function exactCheckout(wt: Worktree, key: string, sha?: string) {
 }
 
 export async function localAuthor(key: string, wt: Worktree, helpers = false) {
-  return await api().session({ ...await authorOptions(key, wt.path, helpers), box: { only: ["project", "toolchains"] }, visible: [], label: `${key}-session` });
+  return await api().sessions.open({ ...await authorOptions(key, wt.path, helpers), box: { only: ["project", "toolchains"] }, visible: [], key: `${key}-session` });
 }
 
 export async function publishVerified(key: string, wt: Worktree, head: string) {
   await exactCheckout(wt, `${key}-before`, head);
-  const author = await api().session({ ...await authorOptions(key, wt.path), label: `${key}-session` });
+  const author = await api().sessions.open({ ...await authorOptions(key, wt.path), key: `${key}-session` });
   try {
     const answer = await author.ask(
       `Publish the existing commit ${head} on ${wt.branch} in ${wt.path}. Push this branch only. Make no edits, commits, PRs or other forge changes.`,
-      { label: key, schema: zod().strictObject({ published: zod().boolean() }) },
+      { key, schema: zod().strictObject({ published: zod().boolean() }) },
     );
     if (!answer.published) throw new Error(`Publication for ${wt.branch} did not complete`);
   } finally {
-    await author.end();
+    await author.end({ key: `${key}-end` });
   }
   await exactCheckout(wt, `${key}-after`, head);
 }

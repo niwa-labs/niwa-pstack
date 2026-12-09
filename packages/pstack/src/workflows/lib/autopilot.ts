@@ -16,7 +16,7 @@ export async function supervisedDelivery(key: string, opts: Delivery) {
       let previous: string | undefined;
       let unchanged = 0;
       for (let tick = 1; ; tick++) {
-        await api().sleep("1h", { label: `${key}-audit-sleep-${tick}` });
+        await api().sleep("1h", { key: `${key}-audit-sleep-${tick}` });
         const snapshot = await observe(`${key}-audit-${tick}`, opts, progress);
         unchanged = snapshot === previous ? unchanged + 1 : 0;
         if (snapshot !== previous || unchanged === 1) {
@@ -54,7 +54,7 @@ async function observe(key: string, opts: Delivery, progress: Progress | undefin
   const dirty = await gitOut(`${key}-status`, progress.wt.path, ["status", "--porcelain"]);
   const detail = `${progress.stage} in ${progress.wt.path} at ${head}${dirty ? " (dirty)" : ""}`;
   if (!progress.pr) return detail;
-  const checks = await api().call("forge.checks.read", { repo: forgeRepo(opts.repo), number: progress.pr.number }, { label: `${key}-checks` }) as {
+  const checks = await api().call("forge.checks.read", { repo: forgeRepo(opts.repo), number: progress.pr.number }, { key: `${key}-checks` }) as {
     head: string; state: string; pipeline?: number;
   };
   return `${detail}, PR ${progress.pr.number} at ${checks.head}, CI ${checks.state}${checks.pipeline === undefined ? "" : ` (${checks.pipeline})`}${checks.head === progress.pr.head ? "" : " (head moved since verification started)"}`;
@@ -67,7 +67,7 @@ export async function countersign(key: string, opts: Delivery, done: NonNullable
   const cwd = done.built.wt.path;
   const fork = await gitOut(`${key}-fork`, cwd, ["merge-base", "HEAD", opts.base]);
   const review = await api().ask({
-    ...seatOptions(opts.roles.reviewer), mode: "ask", cwd, label: `${key}-review`, visible: [],
+    ...seatOptions(opts.roles.reviewer), mode: "ask", cwd, key: `${key}-review`, visible: [],
     schema: z.strictObject({ kind: z.enum(["unchanged", "relaxed", "disabled", "unproved"]), proof: z.string().trim().min(1).max(4000) }),
   }, [
     stepTag(opts.playbook.name, "gate-review"),
@@ -83,11 +83,11 @@ export async function countersign(key: string, opts: Delivery, done: NonNullable
   if (review.kind === "disabled" || review.kind === "unproved") return { decision: "blocked", proof: review.proof } as const;
   if (review.kind === "relaxed" && !await api().ask.confirm(
     `Countersign the gate relaxation for ${done.pr.subject} at ${head}?\n\nIndependent review:\n${review.proof}`,
-    { label: `${key}-confirm` },
+    { key: `${key}-confirm` },
   )) return { decision: "declined", proof: review.proof } as const;
   const params = { repo: forgeRepo(opts.repo), number: done.pr.number };
   const pipeline = await prHeadPipeline(`${key}-head-ci`, { ...params, repo: opts.repo, sha: head });
-  const pr = await api().call("forge.pr.read", params, { label: `${key}-pr` }) as { head: string; base: string; state: string; autoMerge: boolean };
+  const pr = await api().call("forge.pr.read", params, { key: `${key}-pr` }) as { head: string; base: string; state: string; autoMerge: boolean };
   if (pipeline?.state !== "success" ||
       pr.head !== head || pr.base !== opts.base || pr.state !== "open" || pr.autoMerge) {
     return { decision: "blocked", proof: "The reviewed PR, its target, or its green head CI changed during gate review." } as const;

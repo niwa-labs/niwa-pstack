@@ -737,7 +737,7 @@ export function defaultAnswers(made: PstackHost): Answers {
 
 /** The steps that failed, by the prefix of their key: the workflow module's sync by default. */
 export async function syncErrors(host: Host, prefix = "sync:"): Promise<string[]> {
-  return (await host.records.read({ types: ["niwa.step.outcome"] }))
+  return (await host.records.read({ types: ["workflow.step.settled"] }))
     .map((row) => row.data as { key: string; outcome: { status: string; error?: string } })
     .filter((one) => one.key.startsWith(prefix) && one.outcome.status === "failed")
     .map((one) => `${one.key}: ${one.outcome.error ?? ""}`);

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { declarationField, literalOf } from "@niwa-labs/script";
 
 const globals = globalThis as Record<string, unknown>;
-const names = ["z", "workflow", "phase", "call", "ask", "session", "parallel", "now", "record", "emit", "read", "race", "scope", "stream", "wait", "sleep", "random", "log"];
+const names = ["z", "workflow", "phase", "call", "ask", "session", "sessions", "parallel", "now", "record", "emit", "read", "race", "scope", "stream", "wait", "sleep", "random", "log"];
 const sha = "a".repeat(40);
 const roles = {
   lead: { harness: "lead" }, author: { harness: "author", box: true as const },
@@ -34,12 +34,19 @@ interface Turn {
 function runtime(answers: Record<string, unknown>, actions: Record<string, unknown> = {}) {
   const turns: Turn[] = [];
   const calls: string[] = [];
-  const answer = (options: Omit<Turn, "prompt"> & { schema: z.ZodType }, prompt: string) => {
-    turns.push({ label: options.label, harness: options.harness, prompt, visible: options.visible, cwd: options.cwd, box: options.box });
-    const value = answers[options.label] ?? (options.label === "architect" ? design
-      : options.label === "approve-design" ? { kind: "proceed", design, resolution: "Use the single viable shape" } : undefined);
-    return options.schema.parse(typeof value === "function" ? value(options, prompt) : value);
+  const answer = (options: Omit<Turn, "prompt" | "label"> & { key?: string; label?: string; schema: z.ZodType }, prompt: string) => {
+    const label = options.key ?? options.label ?? "";
+    const normalized = { ...options, label };
+    turns.push({ label, harness: options.harness, prompt, visible: options.visible, cwd: options.cwd, box: options.box });
+    const value = answers[label] ?? (label === "architect" ? design
+      : label === "approve-design" ? { kind: "proceed", design, resolution: "Use the single viable shape" } : undefined);
+    return options.schema.parse(typeof value === "function" ? value(normalized, prompt) : value);
   };
+  const openSession = async (opts: { harness: string; visible?: string[] }) => ({
+    address: { kind: "session", id: opts.harness + "-instance", harness: opts.harness },
+    ask: (prompt: string, extra: { key?: string; label?: string; schema: z.ZodType }) => answer({ ...opts, ...extra }, prompt),
+    end: async () => undefined,
+  });
   Object.assign(globals, {
     z,
     workflow: (definition: unknown, run: unknown) => ({ definition, run }),
@@ -67,11 +74,8 @@ function runtime(answers: Record<string, unknown>, actions: Record<string, unkno
         default: throw new Error("Unexpected action " + name);
       }
     },
-    session: async (opts: { harness: string; visible?: string[] }) => ({
-      address: { kind: "session", id: opts.harness + "-instance", harness: opts.harness },
-      ask: (prompt: string, extra: { label: string; schema: z.ZodType }) => answer({ ...opts, ...extra }, prompt),
-      end: async () => undefined,
-    }),
+    session: openSession,
+    sessions: { open: openSession },
     ask: answer,
     parallel: async (jobs: Record<string, () => unknown> | Array<() => unknown>) => Array.isArray(jobs)
       ? await Promise.all(jobs.map((run) => run()))
@@ -90,8 +94,8 @@ function runtime(answers: Record<string, unknown>, actions: Record<string, unkno
 
 // The workflow factory is a VM global in a real script. This shim invokes the body the module registers.
 function invoke(registered: unknown, input: unknown) {
-  const script = z.object({ run: z.custom<(input: unknown) => Promise<unknown>>((value) => typeof value === "function") }).parse(registered);
-  return script.run(input);
+  const script = z.object({ run: z.custom<(input: unknown, niwa: unknown) => Promise<unknown>>((value) => typeof value === "function") }).parse(registered);
+  return script.run(input, globals);
 }
 
 async function featureGit() {
@@ -766,10 +770,12 @@ test.each(["owner", "audit"] as const)("Autopilot audits a live owner and surfac
   const authorAnswer = Promise.withResolvers<never>();
   const observed = Promise.withResolvers<string>();
   const waits: unknown[] = [];
-  globals.session = async () => ({
+  const openLive = async () => ({
     address: { kind: "session", harness: "author", id: "author-fixture" },
     ask: () => { authorStarted.resolve(); return authorAnswer.promise; },
   });
+  globals.session = openLive;
+  globals.sessions = { open: openLive };
   globals.log = (line: string) => observed.resolve(line);
   globals.sleep = (duration: unknown) => {
     waits.push(duration);

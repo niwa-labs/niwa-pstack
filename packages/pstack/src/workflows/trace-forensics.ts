@@ -2,14 +2,13 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { forensicsSchema } from "./lib/forensics.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { api, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import { reduceTrace, traceCaptureSchema } from "./lib/trace-reduction.ts";
 import text from "./texts/trace-forensics.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const attribution = z.strictObject({ symbol: z.string(), file: z.string(), line: z.number().int().positive() });
 const route = z.enum(["bug-fix", "perf-issue"]);
@@ -34,14 +33,14 @@ export default workflow(
     uses: ["pstack.roles", "session.start.*", "session.ask", "session.end", "proc.run@{repo.local}"],
     phases: [{ title: "Read" }, { title: "Attribute" }],
   },
-  async ({ task, repo, trace, paired }) => {
-    phase("Read");
+  async ({ task, repo, trace, paired }, niwa) => withClient(niwa, async () => {
+    niwa.phase("Read");
     const before = await reduceTrace("trace-before", repo.local, trace);
     const after = paired ? await reduceTrace("trace-paired", repo.local, paired.path) : null;
     const seats = await roles();
-    phase("Attribute");
-    const found = await api().ask(
-      { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: reading, label: "investigate" },
+    niwa.phase("Attribute");
+    const found = await niwa.ask(
+      { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: reading, key: "investigate" },
       brief(stepTag("trace-forensics", "investigate"), text, task, [
         `The trace: ${trace}`,
         "Read fixed captures only. Use the reduced SQLite query rows and source symbols. Cite file, function and line. Identify what the control changed and route a verified diagnosis to Bug fix or Perf issue.",
@@ -67,5 +66,5 @@ export default workflow(
       handoff: cause && found.route ? { playbook: found.route, task: `${task}\n${cause} at ${source?.file}:${source?.line}. Captures: ${trace}, ${paired?.path}.` } : null,
       checkpoint: "throughput checkpoint: n/a, read-only forensics",
     };
-  },
+  }),
 );

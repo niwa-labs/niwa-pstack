@@ -74,7 +74,7 @@ async function goOn(key: string, f: Fixture, written: Written): Promise<void> {
     await api().call(
       "evidence.attest",
       { subject: goSubject(written.plan, node.id), claim: { kind: "verdict", name: GO, outcome: "pass", sha: goDigest(written.plan, node.id, change) } },
-      { label: `${key}-go-${node.id}` },
+      { key: `${key}-go-${node.id}` },
     );
   }
 }
@@ -165,7 +165,7 @@ export const SCENARIOS: readonly Scenario[] = [
         ?? (context["landed"] as Array<{ pr: number; head: string }> | undefined)?.[0];
       if (candidate === undefined) throw new Error("no pull request was verified by an earlier scenario");
       const { host, path } = f.repo;
-      const { binding } = await api().call("pstack.pr.binding", { repo: { host, path }, number: candidate.pr, head: candidate.head }, { label: "cleanup-fixture" }) as {
+      const { binding } = await api().call("pstack.pr.binding", { repo: { host, path }, number: candidate.pr, head: candidate.head }, { key: "cleanup-fixture" }) as {
         binding?: { worktree: { id: string } };
       };
       if (binding === undefined) throw new Error("no checkout was recorded for the fixture pull request");
@@ -191,7 +191,7 @@ export const SCENARIOS: readonly Scenario[] = [
     },
     after: async (_f, context) => {
       const expected = context["cleanupCheckout"] as { id: string; head: string };
-      const result = await api().call("git.worktree.get", { id: expected.id }, { label: "cleanup-checkout-kept" }) as { head?: string };
+      const result = await api().call("git.worktree.get", { id: expected.id }, { key: "cleanup-checkout-kept" }) as { head?: string };
       if (result.head !== expected.head) throw new Error(`the fixture checkout ${expected.id} was changed or removed`);
     },
   },
@@ -264,7 +264,7 @@ export const SCENARIOS: readonly Scenario[] = [
     builtin: "eval",
     name: "grades two variants blind",
     args: async (f) => {
-      const seats = (await api().call("pstack.roles", {}, { label: "eval-roles" })) as { lead: { harness: string }; reviewer: { harness: string } };
+      const seats = (await api().call("pstack.roles", {}, { key: "eval-roles" })) as { lead: { harness: string }; reviewer: { harness: string } };
       return { ...playbook(f, "Which seat explains the README better?"), variants: { lead: seats.lead.harness, reviewer: seats.reviewer.harness } };
     },
     check: answered("judged", (value) => {
@@ -286,7 +286,7 @@ export const SCENARIOS: readonly Scenario[] = [
     after: async (_f, context) => {
       const seeded = context["sync"] as { up: string; pkg: string } | undefined;
       if (seeded === undefined) return;
-      for (const id of [seeded.pkg, seeded.up]) await api().call("git.worktree.remove", { id, force: true }, { label: `sync-clean-${id}` });
+      for (const id of [seeded.pkg, seeded.up]) await api().call("git.worktree.remove", { id, force: true }, { key: `sync-clean-${id}` });
     },
   },
   {
@@ -331,18 +331,18 @@ const SYNC_SNAPSHOT: Array<{ file: string; from: string; kind: "dropped" | "prom
 
 /** A worktree of the fixture's repository, for the scenario to seed. */
 async function seedWorktree(key: string, f: Fixture, what: string): Promise<{ id: string; path: string; branch: string }> {
-  return (await api().call("git.worktree.create", { repo: f.repo.local, base: f.base, description: what }, { label: key })) as { id: string; path: string; branch: string };
+  return (await api().call("git.worktree.create", { repo: f.repo.local, base: f.base, description: what }, { key })) as { id: string; path: string; branch: string };
 }
 
 /** Write a file in a worktree and answer nothing: a command in a box that writes only there. */
 async function seedFile(key: string, cwd: string, file: string, text: string): Promise<void> {
-  const ran = (await api().call("proc.run", { cmd: ["sh", "-c", 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', "sh", file, text], cwd, timeout: 60_000 }, { label: key })) as { exit: number | null; tail: string };
+  const ran = (await api().call("proc.run", { cmd: ["sh", "-c", 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', "sh", file, text], cwd, timeout: 60_000 }, { key })) as { exit: number | null; tail: string };
   if (ran.exit !== 0) throw new Error(`${file} was not written in ${cwd}: ${ran.tail.slice(-300)}`);
 }
 
 /** Commit what is under `paths` in a seeded worktree, on the host (the plugin's own step): the commit. */
 async function seedCommit(key: string, place: string, message: string, paths: string[]): Promise<string> {
-  return ((await api().call("pstack.upstream.commit", { place, message, paths }, { label: key })) as { head: string }).head;
+  return ((await api().call("pstack.upstream.commit", { place, message, paths }, { key })) as { head: string }).head;
 }
 
 /**
@@ -355,8 +355,8 @@ async function seedSync(f: Fixture, context: Context): Promise<unknown> {
   for (const [index, [file, text]] of Object.entries(SYNC_UPSTREAM).entries()) await seedFile(`sync-up-${String(index)}`, up.path, file, text);
   const first = await seedCommit("sync-up-commit", up.path, "Upstream pstack", ["LICENSE", "skills"]);
   const pkg = await seedWorktree("sync-pkg", f, "A tiny pstack package for the sync");
-  const oursCommit = ((await api().call("pstack.upstream.state", { place: pkg.path }, { label: "sync-pkg-head" })) as { head: string }).head;
-  await api().call("pstack.upstream.refresh", { place: pkg.path, checkout: up.path, commit: first, package: "packages/pstack" }, { label: "sync-pkg-snapshot" });
+  const oursCommit = ((await api().call("pstack.upstream.state", { place: pkg.path }, { key: "sync-pkg-head" })) as { head: string }).head;
+  await api().call("pstack.upstream.refresh", { place: pkg.path, checkout: up.path, commit: first, package: "packages/pstack" }, { key: "sync-pkg-snapshot" });
   const entries = SYNC_SNAPSHOT.map((one, index) => {
     const text = SYNC_UPSTREAM[one.from] as string;
     const upstream = { commit: first, file: one.file, range: [0, text.length] };

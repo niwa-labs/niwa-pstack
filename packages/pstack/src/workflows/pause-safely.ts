@@ -6,14 +6,13 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { api, authorOptions, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { authorOptions, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/pause-safely.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
 declare const record: ScriptApi["record"];
-declare function phase(title: string): void;
 
 const note = z.strictObject({
   intent: z.string().min(1).max(2000),
@@ -39,12 +38,12 @@ export default workflow(
     emits: [Checkpoint],
     phases: [{ title: "Checkpoint", detail: "A wip commit and the resume note" }],
   },
-  async ({ task, worktree, run }) => {
-    phase("Checkpoint");
+  async ({ task, worktree, run }, niwa) => withClient(niwa, async () => {
+    niwa.phase("Checkpoint");
     if (run !== undefined) {
       let state: { state: string; manualPause?: { state: string } };
       try {
-        state = await api().call("workflow.pause", { run }, { label: "pause-run" }) as typeof state;
+        state = await niwa.call("workflow.pause", { run }, { key: "pause-run" }) as typeof state;
       } catch (error) {
         if (!(error instanceof Error) || error.name !== "Denied") throw error;
         return { status: "pending" as const, run, why: "Niwa requires the target run's starter or host owner to pause it. No checkpoint was taken." };
@@ -59,12 +58,12 @@ export default workflow(
       "Answer the resume note.",
     ]);
     const written = await (async () => {
-      if (dirty === "") return api().ask({ ...seatOptions((await roles()).lead), mode: "ask", cwd: worktree, visible: [], schema: note, label: "checkpoint" }, prompt);
-      const author = await api().session({ ...await authorOptions("author", worktree), box: { only: ["project", "toolchains"] }, visible: [], label: "author" });
+      if (dirty === "") return niwa.ask({ ...seatOptions((await roles()).lead), mode: "ask", cwd: worktree, visible: [], schema: note, key: "checkpoint" }, prompt);
+      const author = await niwa.sessions.open({ ...await authorOptions("author", worktree), box: { only: ["project", "toolchains"] }, visible: [], key: "author" });
       try {
-        return await author.ask(prompt, { schema: note, label: "checkpoint" });
+        return await author.ask(prompt, { schema: note, key: "checkpoint" });
       } finally {
-        await author.end();
+        await author.end({ key: "author-end" });
       }
     })();
     const head = await gitOut("head", worktree, ["rev-parse", "HEAD"]);
@@ -76,7 +75,7 @@ export default workflow(
       if (dirty === "" || parents !== before || !subject.startsWith("wip:")) throw new Error("Unexpected commit in pause checkpoint");
     }
     const checkpoint = { status: "paused" as const, head, clean: status === "", note: written };
-    await api().emit(Checkpoint, { ...checkpoint, worktree, ...(run === undefined ? {} : { run }) }, { label: "resume-note" });
+    await niwa.emit(Checkpoint, { ...checkpoint, worktree, ...(run === undefined ? {} : { run }) }, { key: "resume-note" });
     return checkpoint;
-  },
+  }),
 );

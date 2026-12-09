@@ -9,13 +9,12 @@ import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { deliverBuilt } from "./lib/lane.ts";
 import { artifactName, evidenceSchema, exactCheckout, localAuthor, publishVerified, replay } from "./lib/parity-proof.ts";
-import { roles, stepTag } from "./lib/script.ts";
+import { roles, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/bug-fix.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const detail = z.string().trim().min(1).max(4000);
 const command = z.strictObject({ command: detail, failingSignal: detail });
@@ -74,9 +73,9 @@ export default workflow(
     ],
     phases: [{ title: "Frame" }, { title: "Reproduce" }, { title: "Build" }, { title: "Verify" }],
   },
-  async ({ task, repo, worktrees, base }) => {
+  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Frame");
+    niwa.phase("Frame");
     const got = await frame(text, {
       task, repo, roles: seats, schema: finding,
       ask: [
@@ -87,7 +86,7 @@ export default workflow(
       ],
     });
     if (got.kind === "blocked") return blocked(got.why);
-    phase("Reproduce");
+    niwa.phase("Reproduce");
     const wt = await makeWorktree({ repo: repo.local, base, description: "Reproduce and fix the bug" });
     const start = await exactCheckout(wt, "repro-base");
     const before = await replay("repro-before", wt.path, got.replay.command);
@@ -100,14 +99,14 @@ export default workflow(
       let survivors = got.hypotheses;
       if (new Set(survivors.map(({ id }) => id)).size !== survivors.length) return blocked("Hypotheses need distinct IDs", [before]);
       while (survivors.length > 1) {
-        const label = `diagnose-${mechanism.length + 1}`;
-        const next = await frame(text, { task, repo, roles: seats, schema: split, label, ask: [
+        const key = `diagnose-${mechanism.length + 1}`;
+        const next = await frame(text, { task, repo, roles: seats, schema: split, key, ask: [
           "Choose a runtime probe on the reproduced surface that splits the largest remaining set. Specify distinct exit/signal outcomes and the hypothesis IDs each outcome rules out. Block if no trustworthy observation is available.",
           JSON.stringify({ survivors, observations: [before, ...mechanism].map(({ exit, tail }) => ({ exit, tail })) }),
         ] });
         if (next.kind === "blocked") return blocked(next.why, [before, ...mechanism]);
-        const result = await replay(label, wt.path, next.command);
-        await exactCheckout(wt, `${label}-head`, start);
+        const result = await replay(key, wt.path, next.command);
+        await exactCheckout(wt, `${key}-head`, start);
         mechanism.push(result);
         const matched = next.outcomes.filter(({ exit, signal }) => result.complete && result.exit === exit && result.tail.includes(signal));
         const ruledOut = new Set(matched[0]?.rulesOut);
@@ -126,7 +125,7 @@ export default workflow(
     if (challenge) {
       context.push(JSON.stringify(challenge));
       if (challenge.confirmed.length) {
-        const decision = await frame(text, { task, repo, roles: seats, label: "challenge-decision", schema: z.discriminatedUnion("kind", [
+        const decision = await frame(text, { task, repo, roles: seats, key: "challenge-decision", schema: z.discriminatedUnion("kind", [
           z.strictObject({ kind: z.literal("retain"), evidence: detail }),
           z.strictObject({ kind: z.literal("blocked"), why: detail }),
         ]), ask: [
@@ -146,7 +145,7 @@ export default workflow(
     }) : null;
     if (plan?.kind === "blocked") return blocked(plan.why, [before, ...mechanism], challenge);
 
-    phase("Build");
+    niwa.phase("Build");
     const author = await localAuthor("bug-author", wt);
     let red: Receipt | null = null;
     let green: Receipt | null = null;
@@ -159,20 +158,20 @@ export default workflow(
       if (test) {
         let instructions = "Add only the focused failing test and commit it. Leave implementation unchanged.";
         for (let attempt = 1; ; attempt += 1) {
-          const label = attempt === 1 ? "red" : `red-${attempt}`;
+          const key = attempt === 1 ? "red" : `red-${attempt}`;
           await author.ask(brief(stepTag("bug-fix", "red"), text, task, [instructions, JSON.stringify(test)]),
-            { schema: z.strictObject({ summary: detail }), label });
-          redHead = await exactCheckout(wt, `${label}-head`);
-          const parents = await gitOut(`${label}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", redHead]);
-          const paths = await gitOut(`${label}-paths`, wt.path, ["diff", "--no-renames", "--name-only", "-z", start, redHead]);
+            { schema: z.strictObject({ summary: detail }), key });
+          redHead = await exactCheckout(wt, `${key}-head`);
+          const parents = await gitOut(`${key}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", redHead]);
+          const paths = await gitOut(`${key}-paths`, wt.path, ["diff", "--no-renames", "--name-only", "-z", start, redHead]);
           if (parents !== `${redHead} ${start}` || !paths || paths.split("\0").filter(Boolean).some((path) => !test.paths.includes(path))) {
             return blocked("The red commit must be one test-only commit directly on the reproduced base", [before, ...rejectedRed]);
           }
-          red = await replay(`test-${label}`, wt.path, test.command);
-          await exactCheckout(wt, `test-${label}-head`, redHead);
+          red = await replay(`test-${key}`, wt.path, test.command);
+          await exactCheckout(wt, `test-${key}-head`, redHead);
           if (expectedFailure(red, test.failingSignal)) break;
           rejectedRed.push(red);
-          const revision = await frame(text, { task, repo, roles: seats, schema: reviseRed, label: `${label}-decision`, ask: [
+          const revision = await frame(text, { task, repo, roles: seats, schema: reviseRed, key: `${key}-decision`, ask: [
             "The focused test did not fail for the reproduced bug. Decide whether to correct the test within its existing scope or block with a specific reason. Do not change the implementation or weaken the intended behavior.",
             JSON.stringify({ test, before: before.tail, result: red }),
           ] });
@@ -185,7 +184,7 @@ export default workflow(
         ...context.slice(1),
         plan?.shape ?? "Keep the change inside the affected function boundary.",
         redHead === null ? `Regression test skipped: ${got.regression.kind === "skip" ? got.regression.reason : ""}` : `Keep the test from ${redHead} unchanged.`,
-      ]), { schema: z.strictObject({ summary: detail }), label: "fix" });
+      ]), { schema: z.strictObject({ summary: detail }), key: "fix" });
       head = await exactCheckout(wt, "fixed-head");
       const parent = redHead ?? start;
       if (await gitOut("fix-parent", wt.path, ["rev-list", "--parents", "-n", "1", head]) !== `${head} ${parent}`) {
@@ -198,9 +197,9 @@ export default workflow(
         if (!green.complete || green.exit !== 0) return blocked("The regression test did not pass on the fix", [before, red, green]);
       }
     } finally {
-      await author.end();
+      await author.end({ key: "bug-author-end" });
     }
-    phase("Verify");
+    niwa.phase("Verify");
     const after = await replay("repro-after", wt.path, got.replay.command);
     await exactCheckout(wt, "repro-fixed-after", head);
     if (!after.complete || after.exit !== 0 || after.tail.includes(got.replay.failingSignal)) {
@@ -216,5 +215,5 @@ export default workflow(
       ...changeResult(done), framed: { cause, repro: got.repro, evidence: got.evidence },
       proof: { before, after, red, green, redHead, baseHead: start, surface: got.surface, driver: got.driver, mechanism, rejectedRed, challenge },
     };
-  },
+  }),
 );

@@ -15,12 +15,11 @@ import { artifactName, evidenceSchema, exactCheckout, localAuthor, publishVerifi
 import { traceResultSchema } from "./lib/trace-reduction.ts";
 import { gitOut } from "./lib/git.ts";
 import { brief } from "./lib/texts.ts";
-import { roles, stepTag } from "./lib/script.ts";
+import { roles, stepTag, withClient } from "./lib/script.ts";
 import text from "./texts/perf-issue.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const mantra = z.enum(["remove", "reuse", "reduce", "defer", "hide", "parallelize", "cheapen"]);
 const attempt = z.strictObject({ mantra, hypothesis: z.string().min(1), crossesBoundary: z.boolean(), contested: z.boolean().optional() });
@@ -82,9 +81,9 @@ export default workflow(
       { title: "Verify", detail: "Include the measurements in the pull request and verify it independently" },
     ],
   },
-  async ({ task, repo, worktrees, base }) => {
+  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Frame");
+    niwa.phase("Frame");
     const { crossesBoundary, ...got } = await frame(text, {
       task,
       repo,
@@ -96,7 +95,7 @@ export default workflow(
         "Trace the affected callers and say whether the proposed fix crosses a function boundary.",
       ],
     });
-    phase("Baseline");
+    niwa.phase("Baseline");
     const trunk = await makeWorktree({ repo: repo.local, base, description: "Measure the baseline on trunk" });
     const lane = { playbook: text, repo, base, worktrees, roles: seats, task, title: titleOf(task) };
     if (got.workload) {
@@ -114,8 +113,8 @@ export default workflow(
         const reference = calibration.reference;
         if (got.direction === "lower" ? reference.max <= got.target : reference.min >= got.target) return inconclusive("The calibrated baseline already meets the target");
 
-        phase("Fix");
-        const plan = await frame(text, { task, repo, roles: seats, schema: planSchema, label: "performance-plan", ask: [
+        niwa.phase("Fix");
+        const plan = await frame(text, { task, repo, roles: seats, schema: planSchema, key: "performance-plan", ask: [
           `Trace this baseline profile to the bottleneck: ${artifactName(calibration.evidence.profile)} ${JSON.stringify(calibration.evidence.capture?.reduced ?? calibration.evidence.profile.tail)}`,
           "Use the performance mantras in order. Give at most one attempt per applicable mantra and explain omissions. A function-boundary change goes through Architect.",
         ] });
@@ -127,12 +126,14 @@ export default workflow(
         for (const attempt of attempts) {
           const key = `perf-${attempt.mantra}`;
           const context = [attempt.hypothesis, spec.limiter, artifactName(calibration.evidence.profile)];
-          if (attempt.crossesBoundary && attempt.contested) {
-            const compared = await compareArchitecture({ playbook: text, task, cwd: repo.local, seats, context: context.join("\n") });
-            context.push(JSON.stringify(compared));
-          }
-          const design = attempt.crossesBoundary ? await boundaryArchitecture(text, {
-            task, repo, roles: seats, evidence: context,
+          const design = attempt.crossesBoundary ? await niwa.scope(`${key}-arch`, undefined, async () => {
+            if (attempt.contested) {
+              const compared = await compareArchitecture({ playbook: text, task, cwd: repo.local, seats, context: context.join("\n") });
+              context.push(JSON.stringify(compared));
+            }
+            return boundaryArchitecture(text, {
+              task, repo, roles: seats, evidence: context,
+            });
           }) : null;
           if (design?.kind === "blocked") { traces.push({ attempt, blocked: design.why }); continue; }
           const wt = await makeWorktree({ repo: repo.local, base: trunkHead, description: `Performance attempt ${attempt.mantra}` });
@@ -141,16 +142,16 @@ export default workflow(
           try {
             const answer = await author.ask(brief(stepTag("perf-issue", "attempt"), text, task, [
               attempt.hypothesis, design?.shape ?? "", "Make one focused commit. Preserve the frozen measurement inputs and commands.",
-            ]), { label: key, schema: z.strictObject({ summary: z.string().min(1) }) });
+            ]), { key, schema: z.strictObject({ summary: z.string().min(1) }) });
             summary = answer.summary;
           } finally {
-            await author.end();
+            await author.end({ key: `${key}-end` });
           }
           const head = await exactCheckout(wt, `${key}-head`);
           const parent = await gitOut(`${key}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", head]);
           const harnessEdits = spec.harnessPaths.length ? await gitOut(`${key}-harness`, wt.path, ["diff", "--name-only", trunkHead, head, "--", ...spec.harnessPaths.map((path) => `:(literal)${path}`)]) : "";
           if (parent !== `${head} ${trunkHead}` || harnessEdits) { traces.push({ attempt, head, blocked: "The attempt changed the harness or did not add one focused commit" }); continue; }
-          phase("Measure");
+          niwa.phase("Measure");
           const profile = await profileRun(`${key}-profile`, wt.path, spec);
           const pair = await paired(key, trunk.path, wt.path, got.measure, spec, reference.work);
           const gate = await replay(`${key}-gate`, wt.path, spec.gate);
@@ -169,7 +170,7 @@ export default workflow(
               !beforeTrace || !afterTrace?.count || beforeTrace.format !== afterTrace.format ||
               !gate.complete || gate.exit !== 0) continue;
 
-          phase("Verify");
+          niwa.phase("Verify");
           const proof = `${spec.surface} via ${spec.driver}: ${pair.before.median} to ${pair.after.median} ${spec.unit}, delta ${pair.after.median - pair.before.median}. Traces ${trunk.path}/${spec.profilePath} (${beforeTrace.sha256}) and ${wt.path}/${spec.profilePath} (${afterTrace.sha256}).`;
           await publishVerified(`${key}-publish`, wt, head);
           const done = await deliverBuilt("change", {
@@ -185,7 +186,7 @@ export default workflow(
     const baseline = await measure("baseline", trunk.path, got.measure);
     await removeWorktree(trunk, true);
     if (baseline === null) throw new Error("Baseline measurement did not return a finite number; fix the measurement before changing code");
-    phase("Fix");
+    niwa.phase("Fix");
     const metric = "Use the same workload, driver and frozen measurement throughout: " + got.measure;
     const before = "Baseline " + baseline + "; " + got.direction + " is better; target " + got.target + ".";
     const architecture = crossesBoundary ? await boundaryArchitecture(text, {
@@ -199,16 +200,16 @@ export default workflow(
         "Trace the bottleneck, choose the earliest applicable performance mantra, and record before/after artifact paths.",
       ],
     });
-    phase("Measure");
+    niwa.phase("Measure");
     const after = await measure("after", built.wt.path, got.measure);
     const met = after !== null && (got.direction === "lower" ? after <= got.target : after >= got.target);
     const proof = before + " After " + (after === null ? "inconclusive" : after + "; delta " + (after - baseline)) + ".";
-    phase("Verify");
+    niwa.phase("Verify");
     const done = changeResult(await deliverBuilt("change", {
       ...lane, prEvidence: proof,
       knownLiveFailure: met ? "Missing calibrated workload, trace and work/error counters" : proof,
       verification: [metric, proof, "Independently repeat the frozen measurement and fail an inconclusive, wrong-surface or out-of-target result."],
     }, built));
     return { ...done, status: "unverified" as const, framed: got, baseline, after, met };
-  },
+  }),
 );

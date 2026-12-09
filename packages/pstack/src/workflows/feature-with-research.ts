@@ -2,9 +2,9 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { input, output, run } from "./lib/feature.ts";
 import { beforePlan } from "./lib/before-plan.ts";
+import { withClient } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
-declare function phase(title: string): void;
 
 export default workflow(
   {
@@ -41,8 +41,8 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async (args) => {
-    phase("Research");
-    return run(args, await beforePlan(args));
-  },
+  async (args, niwa) => withClient(niwa, async () => {
+    niwa.phase("Research");
+    return run(args, niwa, await beforePlan(args));
+  }),
 );

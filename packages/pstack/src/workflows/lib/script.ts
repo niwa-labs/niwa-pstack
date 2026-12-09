@@ -1,17 +1,38 @@
 /**
- * The globals of the script a helper runs in, read when the helper is called: the helpers import nothing of the
- * script runtime, only its types, so a stored copy of a script finds them as the script itself does.
+ * The client of the script a helper runs in, bound via `withClient(niwa, ...)` or read from `globalThis` when a unit
+ * test calls a helper directly: the helpers import nothing of the script runtime, only its types, so a stored copy of
+ * a script finds them as the script itself does.
  */
 
-import type { ScriptApi, ScriptSession, SessionOptions } from "@niwa-labs/script";
+import { AsyncLocalStorage } from "node:async_hooks";
 
-/** The globals of the script that calls a helper. */
-export function api(): ScriptApi {
-  const globals = globalThis as unknown as Partial<ScriptApi>;
-  if (typeof globals.call !== "function" || typeof globals.ask !== "function" || typeof globals.session !== "function") {
-    throw new Error("pstack's helpers run inside a workflow script: call, ask and session must be available");
+import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/script";
+
+const CLIENT = new AsyncLocalStorage<ScriptClient>();
+
+/** Run a workflow handler with its explicit `niwa` client bound for shared pstack helpers. */
+export function withClient<T>(niwa: ScriptClient | undefined, fn: () => T): T {
+  return niwa === undefined ? fn() : CLIENT.run(niwa, fn);
+}
+
+/** The active `niwa` client of the script that calls a helper. */
+export function api(): ScriptClient {
+  const bound = CLIENT.getStore();
+  if (bound !== undefined) return bound;
+  const globals = globalThis as unknown as Partial<ScriptApi> & { niwa?: ScriptClient };
+  if (globals.niwa !== undefined) return globals.niwa;
+  const sessionFn = globals.session;
+  const sessionsObj = globals.sessions;
+  if (typeof globals.call !== "function" || typeof globals.ask !== "function" || (typeof sessionsObj?.open !== "function" && typeof sessionFn !== "function")) {
+    throw new Error("pstack's helpers run inside a workflow script: niwa client must be available");
   }
-  return globals as ScriptApi;
+  const sessions: ScriptClient["sessions"] = sessionsObj ?? {
+    open: async (options) => await sessionFn!(options),
+  };
+  return {
+    ...(globals as Record<string, unknown>),
+    sessions,
+  } as unknown as ScriptClient;
 }
 
 /** A repository as pstack's scripts are given it: where the forge serves it, and the local clone. */
@@ -52,7 +73,7 @@ export interface Roles {
 
 /** The roles the owner gave pstack. */
 export async function roles(): Promise<Roles> {
-  return (await api().call("pstack.roles", {}, { label: "roles" })) as Roles;
+  return (await api().call("pstack.roles", {}, { key: "roles" })) as Roles;
 }
 
 /** The launch options for a seat. */
@@ -69,7 +90,7 @@ export const HELPER_ACTIONS = ["harness.list", "session.start", "session.ask", "
 
 /** The checked session settings for the author seat in a worktree. */
 export async function authorOptions(key: string, place: string, helpers = false): Promise<SessionOptions> {
-  const settings = (await api().call("pstack.author.options", { place }, { label: `${key}-options` })) as SessionOptions & { harness: string };
+  const settings = (await api().call("pstack.author.options", { place }, { key: `${key}-options` })) as SessionOptions & { harness: string };
   if (!helpers) return settings;
   const visible = HELPER_ACTIONS.map((action) => action === "session.start" ? `session.start@${settings.harness}` : action);
   return { ...settings, visible };

@@ -4,7 +4,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { isRefusal } from "./lib/catalog.ts";
 import { repoSchema } from "./lib/inputs.ts";
-import { api } from "./lib/script.ts";
+import { api, withClient } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
@@ -38,11 +38,11 @@ export default workflow(
     output: z.strictObject({ removed: z.array(z.string()), kept: z.array(kept), inventory: z.array(z.json()).optional() }),
     uses: ["niwa.records.read", "pstack.pr.binding", "git.worktree.list", "git.worktree.remove"],
   },
-  async (input: unknown) => {
+  async (input: unknown, niwa) => withClient(niwa, async () => {
     const requested = manual.safeParse(input);
     if (requested.success) {
       const { repo, prune } = requested.data;
-      const { items } = await api().call("git.worktree.list", {}, { label: "inventory" }) as { items: Tree[] };
+      const { items } = await niwa.call("git.worktree.list", {}, { key: "inventory" }) as { items: Tree[] };
       const trees = items.filter(tree => tree.repo === repo.local && tree.remote?.host === repo.host && tree.remote.path === repo.path);
       const inventory = trees.map(tree => z.json().parse(tree));
       const result = { removed: [] as string[], kept: [] as Array<{ id: string; why: string }>, inventory };
@@ -75,7 +75,7 @@ export default workflow(
     const merged = PrMerged.schema.safeParse(trigger?.data);
     if (trigger?.type !== PrMerged.name || !merged.success || merged.data.head === undefined) return { removed: [], kept: [] };
     return cleanMerge({ id: trigger.id, repo: merged.data.pr.repo, number: merged.data.pr.number, head: merged.data.head }, "");
-  },
+  }),
 );
 
 async function cleanMerge(
@@ -89,11 +89,11 @@ async function cleanMerge(
     // A caller may start this workflow with its own arguments. Require the observation that the forge wrote.
     const { records } = await api().read.records(PrMerged, {
       filter: { "pr.repo.host": host, "pr.repo.path": path, "pr.number": number, head },
-    }, { label: `${key}merge` });
+    }, { key: `${key}merge` });
     const observed = records.find((row) => row.id === id && row.actor.kind === "host");
     if (observed === undefined) return skipped;
 
-    const { binding } = (await api().call("pstack.pr.binding", { repo, number, head, before: observed.seq }, { label: `${key}binding` })) as { binding?: Binding };
+    const { binding } = (await api().call("pstack.pr.binding", { repo, number, head, before: observed.seq }, { key: `${key}binding` })) as { binding?: Binding };
     if (binding === undefined) return skipped;
     const { id: worktree, repo: local, path: checkout, branch } = binding.worktree;
   const why = preserve?.(worktree, checkout, local);
@@ -102,7 +102,7 @@ async function cleanMerge(
       const result = (await api().call("git.worktree.remove", {
         id: worktree,
         onlyIf: { repo: local, path: checkout, branch, head, project: repo },
-      }, { label: `${key}remove` })) as { id: string; removed: boolean };
+      }, { key: `${key}remove` })) as { id: string; removed: boolean };
       return result.removed && result.id === worktree ? { removed: [worktree], kept: [] } : skipped;
     } catch (error) {
       if (!isRefusal(error)) throw error;

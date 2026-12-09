@@ -5,14 +5,13 @@
 
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { api, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import text from "./texts/benny-triage.json";
 import worker from "./texts/worker.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
 declare const record: ScriptApi["record"];
-declare const emit: ScriptApi["emit"];
 
 /** The actions of the issue tracker the triage session is shown: it dedupes and files; linking a pull request is the reproduction's. */
 const TRACKER = ["benny.tracker.find", "benny.tracker.create", "benny.tracker.comment"];
@@ -58,10 +57,10 @@ export default workflow(
     uses: ["pstack.roles", "session.start.*", "benny.tracker.find", "benny.tracker.create", "benny.tracker.comment", "benny.channel.reply"],
     emits: [Triaged],
   },
-  async ({ data }: { data: Reported }) => {
+  async ({ data }: { data: Reported }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    const got = await api().ask(
-      { ...seatOptions(seats.lead), mode: "ask", cwd: data.repo.local, schema: verdict, label: "triage", visible: data.source === undefined ? ["benny.tracker.find"] : TRACKER },
+    const got = await niwa.ask(
+      { ...seatOptions(seats.lead), mode: "ask", cwd: data.repo.local, schema: verdict, key: "triage", visible: data.source === undefined ? ["benny.tracker.find"] : TRACKER },
       [
         stepTag("benny-triage", "triage"),
         "",
@@ -80,11 +79,11 @@ export default workflow(
         "</report>",
       ].join("\n"),
     );
-    // The coordinator is the only poster: one verdict, in the thread the report came in on, when the channel gave its address.
+    // The coordinator is the only one who posts: one verdict, in the thread the report came in on, when the channel gave its address.
     if (data.source !== undefined) {
-      await api().call("benny.channel.reply", { source: data.source, text: [`${got.verdict}: ${got.summary}`, ...(got.tracker === undefined ? [] : [got.tracker.url])].join("\n") }, { label: "verdict" });
+      await niwa.call("benny.channel.reply", { source: data.source, text: [`${got.verdict}: ${got.summary}`, ...(got.tracker === undefined ? [] : [got.tracker.url])].join("\n") }, { key: "verdict" });
     }
-    await emit(Triaged, { report: data.report, ...got, ...(data.source === undefined ? {} : { source: data.source }), repo: data.repo, worktrees: data.worktrees, base: data.base }, { label: "triaged" });
+    await niwa.emit(Triaged, { report: data.report, ...got, ...(data.source === undefined ? {} : { source: data.source }), repo: data.repo, worktrees: data.worktrees, base: data.base }, { key: "triaged" });
     return got;
-  },
+  }),
 );

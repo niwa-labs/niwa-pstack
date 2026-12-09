@@ -10,14 +10,13 @@ import { gitRun } from "./lib/git.ts";
 import { currentPlan } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { pinPreparedHead } from "./lib/operations-restack.ts";
-import { api, forgeRepo } from "./lib/script.ts";
+import { forgeRepo, withClient } from "./lib/script.ts";
 import { ship } from "./lib/ship.ts";
 import type { Shipped } from "./lib/ship.ts";
 import { restack } from "./lib/trunk.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 type Pr = { state: string; branch: string; base: string; head: string; mergeSha?: string; autoMerge?: boolean };
 const handoff = z.strictObject({
@@ -61,12 +60,12 @@ export default workflow(
     ],
     phases: [{ title: "Land", detail: "Bottom up, one at a time" }],
   },
-  async ({ repo, base, plan, prs, method }) => {
-    phase("Land");
+  async ({ repo, base, plan, prs, method }, niwa) => withClient(niwa, async () => {
+    niwa.phase("Land");
     if (new Set(prs.map(({ number }) => number)).size !== prs.length) throw new Error("Shipping needs distinct pull requests in bottom-up order.");
     const revision = await currentPlan("shipping-plan", plan);
     const target = forgeRepo(repo);
-    const read = async (label: string, number: number) => await api().call("forge.pr.read", { repo: target, number }, { label }) as Pr;
+    const read = async (key: string, number: number) => await niwa.call("forge.pr.read", { repo: target, number }, { key }) as Pr;
     // A checkout to read the patches against trunk in: the pull requests' heads are in the local clone.
     const wt = await makeWorktree({ repo: repo.local, base, description: "Read the stack against trunk" });
     const done: Shipped[] = [];
@@ -104,7 +103,7 @@ export default workflow(
           next = { pr: upper.number, reason: "The next PR moved or queued while its parent was landing." };
           break;
         }
-        const { binding } = await api().call("pstack.pr.binding", { repo: target, number: upper.number, head: child.head }, { label: `child-binding-${upper.number}` }) as {
+        const { binding } = await niwa.call("pstack.pr.binding", { repo: target, number: upper.number, head: child.head }, { key: `child-binding-${upper.number}` }) as {
           binding?: { author: typeof upper.author; worktree: { branch: string; repo: string } };
         };
         if (!binding || binding.worktree.branch !== fresh.branch || binding.worktree.repo !== repo.local ||
@@ -142,5 +141,5 @@ export default workflow(
     }
     return { status: done.length === prs.length && done.every((one) => one.outcome === "merged") ? "landed" as const : "stopped" as const,
       prs: done.map(result => z.json().parse(result)), ...(next === undefined ? {} : { handoff: next }) };
-  },
+  }),
 );

@@ -15,11 +15,10 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { api, authorOptions, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { authorOptions, roles, stepTag, withClient } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 /** The numbers a measurement answers. */
 interface Summary {
@@ -91,29 +90,29 @@ export default workflow(
       { title: "Record", detail: "The texts are assembled from the map and committed" },
     ],
   },
-  async ({ repo, base, package: pkg, upstream, min, rounds }) => {
+  async ({ repo, base, package: pkg, upstream, min, rounds }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
     const wt = await makeWorktree({ repo: repo.local, base, description: "Carry the map of upstream's pstack to a new snapshot" });
     const report = ".upstream-map-report.json";
     const place = { place: wt.path, package: pkg };
     const given = { ...place, checkout: upstream.checkout };
     const commit = async (key: string, message: string, paths: readonly string[]): Promise<string> =>
-      ((await api().call("pstack.upstream.commit", { place: wt.path, message, paths }, { label: key })) as { head: string }).head;
-    const headOf = async (key: string): Promise<string> => ((await api().call("pstack.upstream.state", { place: wt.path }, { label: key })) as { head: string }).head;
-    const measure = async (key: string): Promise<Summary> => (await api().call("pstack.upstream.measure", given, { label: key })) as Summary;
+      ((await niwa.call("pstack.upstream.commit", { place: wt.path, message, paths }, { key })) as { head: string }).head;
+    const headOf = async (key: string): Promise<string> => ((await niwa.call("pstack.upstream.state", { place: wt.path }, { key })) as { head: string }).head;
+    const measure = async (key: string): Promise<Summary> => (await niwa.call("pstack.upstream.measure", given, { key })) as Summary;
     const record = async (key: string, message: string, accept: readonly string[] = []): Promise<void> => {
       // A map with problems is not recorded: the next measurement says so and the author mends it. Nothing here throws.
-      await api().call("pstack.upstream.record", { ...given, accept }, { label: `${key}-record` });
+      await niwa.call("pstack.upstream.record", { ...given, accept }, { key: `${key}-record` });
       await commit(key, message, [pkg]);
     };
 
-    phase("Refresh");
-    const refreshed = (await api().call("pstack.upstream.refresh", { ...given, ...(upstream.commit === undefined ? {} : { commit: upstream.commit }) }, { label: "refresh" })) as { commit: string };
+    niwa.phase("Refresh");
+    const refreshed = (await niwa.call("pstack.upstream.refresh", { ...given, ...(upstream.commit === undefined ? {} : { commit: upstream.commit }) }, { key: "refresh" })) as { commit: string };
     const taken = refreshed.commit;
     await commit("snapshot", `Take upstream pstack at ${taken.slice(0, 9)}`, [`${pkg}/upstream`]);
 
-    phase("Carry");
-    const author = await api().session({ ...await authorOptions("author", wt.path), label: "author" });
+    niwa.phase("Carry");
+    const author = await niwa.sessions.open({ ...await authorOptions("author", wt.path), key: "author" });
     const log: Array<{ round: number; before: string; summary: string }> = [];
     const asked: Array<{ question: string; why: string }> = [];
     let status: "synced" | "unfinished" | "stalled" = "unfinished";
@@ -137,7 +136,7 @@ export default workflow(
           `The report now: ${JSON.stringify(summary)}`,
           "Answer what you did this round, the decisions left for the owner, and the ids to accept.",
         ].join("\n"),
-        { schema: answered, label: key },
+        { schema: answered, key },
       );
       for (const one of said.decisions) if (!asked.some((seen) => seen.question === one.question)) asked.push(one);
       log.push({ round, before, summary: said.summary });
@@ -156,28 +155,28 @@ export default workflow(
       }
     }
 
-    phase("Decide");
+    niwa.phase("Decide");
     const decisions: Array<{ question: string; why: string; answer: string }> = [];
     for (const [index, one] of asked.entries()) {
-      decisions.push({ ...one, answer: await api().ask.text([`The sync of upstream's pstack leaves this to you: ${one.question}`, "", one.why].join("\n"), { label: `decision-${String(index)}` }) });
+      decisions.push({ ...one, answer: await niwa.ask.text([`The sync of upstream's pstack leaves this to you: ${one.question}`, "", one.why].join("\n"), { key: `decision-${String(index)}` }) });
     }
     if (decisions.length > 0) {
       status = "unfinished";
       await work("decided", log.length + 1, ["The owner answered what you left to them. Carry out each answer, and leave nothing of it undone:", ...decisions.map((one) => `- ${one.question}: ${one.answer}`)]);
       summary = await measure("measure-decided");
     }
-    await author.end();
+    await author.end({ key: "author-end" });
     if (settled(summary, min)) status = "synced";
 
-    phase("Record");
+    niwa.phase("Record");
     if (status === "synced") {
-      await api().call("pstack.upstream.assemble", given, { label: "assemble" });
+      await niwa.call("pstack.upstream.assemble", given, { key: "assemble" });
       await commit("texts", "Assemble the playbook texts from the map", [`${pkg}/src/workflows/texts`]);
       // The texts followed the map: held to it again, they must equal what it says, or the run is not done.
       summary = await measure("measure-texts");
       if (summary.problems > 0 || summary.textProblems > 0) status = "unfinished";
     }
-    const state = (await api().call("pstack.upstream.state", { place: wt.path, base, paths: [`${pkg}/src`] }, { label: "state" })) as { head: string; changed: string[] };
+    const state = (await niwa.call("pstack.upstream.state", { place: wt.path, base, paths: [`${pkg}/src`] }, { key: "state" })) as { head: string; changed: string[] };
     return { status, upstream: taken, worktree: wt.path, branch: wt.branch, head: state.head, summary, rounds: log, decisions, changed: state.changed };
-  },
+  }),
 );

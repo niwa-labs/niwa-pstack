@@ -23,9 +23,9 @@ export async function localArtifact(key: string, opts: LaneOpts & {
   const wt = await makeWorktree({ repo: opts.repo.local, base: opts.startAt, description: `${opts.playbook.title}: ${key}` });
   const { model: _authorModel, effort: _authorEffort, ...settings } = await authorOptions(key, wt.path);
   if (wt.baseSha !== opts.startAt) throw new Error(`Unexpected base in artifact worktree ${wt.path}`);
-  const worker = await api().session({
+  const worker = await api().sessions.open({
     ...settings, ...seatOptions(opts.seat),
-    box: { only: ["project", "toolchains"] }, visible: [], label: key,
+    box: { only: ["project", "toolchains"] }, visible: [], key,
   });
   let result;
   try {
@@ -37,10 +37,10 @@ export async function localArtifact(key: string, opts: LaneOpts & {
       ...opts.directions,
     ]), {
       schema: z.strictObject({ sha: z.string().regex(commitId), observed: z.string().trim().min(1).max(4000) }),
-      label: `${key}-artifact`,
+      key: `${key}-artifact`,
     });
   } finally {
-    await worker.end();
+    await worker.end({ key: `${key}-end` });
   }
   const sha = await gitOut(`${key}-head`, wt.path, ["rev-parse", "HEAD"]);
   const branch = await gitOut(`${key}-branch`, wt.path, ["symbolic-ref", "--short", "HEAD"]);
@@ -70,14 +70,14 @@ export async function publishArtifact(opts: LaneOpts & { task: string }, artifac
     throw new Error("Publication requires the exact clean artifact checkout");
   }
   const z = zod();
-  const publisher = await api().session({ ...await authorOptions("publish", wt.path), visible: [], label: "publish" });
+  const publisher = await api().sessions.open({ ...await authorOptions("publish", wt.path), visible: [], key: "publish" });
   try {
     await publisher.ask(brief(stepTag(opts.playbook.name, "publish"), opts.playbook, opts.task, [
       `Publish the existing commit ${sha} on ${wt.branch} in ${wt.path}. Do not edit any file, create commits, push other refs, or open a PR.`,
       "Report once the exact commit has been published.",
-    ]), { schema: z.strictObject({ sha: z.literal(sha) }), label: "publish-artifact" });
+    ]), { schema: z.strictObject({ sha: z.literal(sha) }), key: "publish-artifact" });
   } finally {
-    await publisher.end();
+    await publisher.end({ key: "publish-end" });
   }
   const head = await gitOut("published-head", wt.path, ["rev-parse", "HEAD"]);
   const branch = await gitOut("published-branch", wt.path, ["symbolic-ref", "--short", "HEAD"]);

@@ -43,12 +43,12 @@ type Wake = ReturnType<typeof climbWakeSchema>["_output"];
 
 export async function waitForClimb(wake: Wake, repo: Repo, attempt: number) {
   if (wake.pr === undefined) {
-    await api().sleep(wake.heartbeatMs, { label: `climb-heartbeat-${attempt}` });
+    await api().sleep(wake.heartbeatMs, { key: `climb-heartbeat-${attempt}` });
     return;
   }
   const filter = { "pr.repo.host": repo.host, "pr.repo.path": repo.path, "pr.number": wake.pr };
-  const { next } = await api().read.records({ types: ["forge.checks"], filter, tail: 1 }, { label: `climb-position-${attempt}` });
-  await api().wait("forge.checks", { filter, from: next, timeout: wake.heartbeatMs, label: `climb-wake-${attempt}` });
+  const { next } = await api().read.records({ types: ["forge.checks"], filter, tail: 1 }, { key: `climb-position-${attempt}` });
+  await api().wait("forge.checks", { filter, from: next, timeout: wake.heartbeatMs, key: `climb-wake-${attempt}` });
 }
 
 export async function runMeasuredClimb(opts: {
@@ -121,7 +121,7 @@ export async function runMeasuredClimb(opts: {
   while (rows.length < max && !(rows.length >= min && reached())) {
     const first = rows.length + 1;
     if (rows.length && opts.wake) await waitForClimb(opts.wake, repo, first);
-    const plan = await frame(text, { task, repo, roles: seats, schema: plans, label: `hypotheses-${first}`, ask: [
+    const plan = await frame(text, { task, repo, roles: seats, schema: plans, key: `hypotheses-${first}`, ask: [
       `Ground one mechanism per attempt in the architecture and ${workload.limiter}. Order performance hypotheses by remove, reuse, reduce, defer, hide, parallelize, cheapen. Send independent hypotheses together. Do not combine changes that depend on each other.`,
       `Best ${best}, target ${target}, decision log ${ledgerPath}. Pivot category after repeated rejects. Stop if the remaining ideas are marginal and say what you would try next.`,
       JSON.stringify(rows),
@@ -138,9 +138,9 @@ export async function runMeasuredClimb(opts: {
         try {
           await author.ask(brief(stepTag("hillclimb", "attempt"), text, task, [
             idea.hypothesis, "Make one focused commit. Preserve the frozen benchmark and regression gate.",
-          ]), { label: key, schema: z.strictObject({ summary: z.string().min(1) }) });
+          ]), { key, schema: z.strictObject({ summary: z.string().min(1) }) });
         } finally {
-          await author.end();
+          await author.end({ key: `${key}-end` });
         }
         const sha = await exactCheckout(wt, `${key}-authored`);
         const lineage = await gitOut(`${key}-parents`, wt.path, ["rev-list", "--parents", "-n", "1", sha]);

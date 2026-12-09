@@ -17,13 +17,13 @@ export interface PlanNode {
 /** Ask the owner for a go on these nodes, and attest one per node when it is given. */
 export async function askGo(key: string, opts: { plan: PlanRevision; nodes: readonly PlanNode[]; change: string }): Promise<boolean> {
   const lines = opts.nodes.map((node) => `- ${node.id}: ${node.text}`);
-  const yes = await api().ask.confirm([`Go for revision ${String(opts.plan.rev)} of the plan ${opts.plan.of}, landing in ${opts.change}?`, "", ...lines].join("\n"), { label: `${key}-ask` });
+  const yes = await api().ask.confirm([`Go for revision ${String(opts.plan.rev)} of the plan ${opts.plan.of}, landing in ${opts.change}?`, "", ...lines].join("\n"), { key: `${key}-ask` });
   if (!yes) return false;
   for (const node of opts.nodes) {
     await api().call(
       "evidence.attest",
       { subject: goSubject(opts.plan, node.id), claim: { kind: "verdict", name: GO, outcome: "pass", sha: goDigest(opts.plan, node.id, opts.change) } },
-      { label: `${key}-attest-${node.id}` },
+      { key: `${key}-attest-${node.id}` },
     );
   }
   return true;
@@ -38,7 +38,7 @@ export interface PlanView {
 
 /** The plan's current revision. */
 export async function currentPlan(key: string, of: string): Promise<PlanView> {
-  return (await api().call("plan.get", { of }, { label: key })) as PlanView;
+  return (await api().call("plan.get", { of }, { key })) as PlanView;
 }
 
 /** Whether the go of each node covers the plan's current revision for this change: per node, covered or why not. */
@@ -55,7 +55,7 @@ export async function goFound(key: string, opts: { plan: PlanView; nodes: readon
     do {
       const page = await api().call("evidence.list",
         { subject: goSubject(revision, node), ...(after === undefined ? {} : { after }) },
-        { label: `${key}-${node}-${after ?? "start"}` },
+        { key: `${key}-${node}-${after ?? "start"}` },
       ) as { items: Listed[]; next?: number };
       items.push(...page.items);
       if (page.next !== undefined && page.next <= (after ?? -1)) throw new Error("Evidence cursor did not advance");

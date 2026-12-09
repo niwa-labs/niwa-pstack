@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { api, authorOptions, forgeRepo, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { api, authorOptions, forgeRepo, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { isRefusal } from "./lib/catalog.ts";
 import { brief } from "./lib/texts.ts";
 import { trunkAffects } from "./lib/trunk.ts";
@@ -15,7 +15,6 @@ import bugbot from "./texts/bugbot-triage.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 /** The reference the playbook sends a Bugbot comment to, which a session is given after the playbook. */
 const BUGBOT_REFERENCE = ["The Bugbot triage reference the playbook names:", "", bugbot.text.trim(), ""];
@@ -74,8 +73,8 @@ export default workflow(
       { title: "CI", detail: "The head's pipeline, and fixes of its own failures in drive" },
     ],
   },
-  async ({ task, repo, pr: number, mode, rounds, expected }) => {
-    api().log?.(`Babysit ${mode} for ${repo.host}/${repo.path} PR ${number}`);
+  async ({ task, repo, pr: number, mode, rounds, expected }, niwa) => withClient(niwa, async () => {
+    niwa.log?.(`Babysit ${mode} for ${repo.host}/${repo.path} PR ${number}`);
     const seats = await roles();
     const target = forgeRepo(repo);
     const pr = { repo: target, number };
@@ -84,7 +83,7 @@ export default workflow(
     let nextHead = expected?.head;
     let frontier: PrState | undefined;
     const inspect = async () => {
-    const readPr = async (label: string) => await api().call("forge.pr.read", pr, { label }) as PrState;
+    const readPr = async (key: string) => await niwa.call("forge.pr.read", pr, { key }) as PrState;
     const read = await readPr("read");
     if ((nextHead !== undefined && read.head !== nextHead) || (expected && (read.base !== expected.base || read.state !== "open"))) {
       return { status: "blocked" as const, mode, head: read.head, threads: [], ci: "unread", why: "The requested PR head or base changed." };
@@ -94,14 +93,14 @@ export default workflow(
     if (read.state !== "open" || read.autoMerge) return { status: "reported" as const, mode, head: read.head, threads: [], ci: "unread", why: read.autoMerge ? "The forge already owns a queued landing." : `The pull request reads ${read.state}.` };
     const wt = await makeWorktree({ repo: repo.local, base: read.head, description: `Babysit ${String(number)}` });
 
-    phase("Conflicts");
+    niwa.phase("Conflicts");
     const trunk = await trunkAffects("trunk", { pr, base: read.base, cwd: wt.path });
     if (trunk.kind === "conflict" || trunk.kind === "both-touched" || trunk.kind === "dependency") {
       return { status: "blocked" as const, mode, conflict: { kind: trunk.kind, files: trunk.files, rebase: read.branch }, threads: [], ci: "unread", head: read.head, why: `The owner of ${read.branch} needs to reconcile base drift, including new callers of changed code.` };
     }
 
-    phase("Threads");
-    const readComments = async (label: string) => (await api().call("forge.comment.read", pr, { label })) as {
+    niwa.phase("Threads");
+    const readComments = async (key: string) => (await niwa.call("forge.comment.read", pr, { key })) as {
       items: Array<{ comment: number; discussion: string; author: string; body: string; resolvable: boolean; resolved: boolean; system: boolean }>;
     };
     const comments = await readComments("comments");
@@ -109,8 +108,8 @@ export default workflow(
     const discussions = new Set(open.map((one) => one.discussion));
     let threads: Array<{ discussion: string; verdict: string; why: string }> = [];
     if (open.length > 0) {
-      const got = await api().ask(
-        { ...seatOptions(seats.reviewer), mode: "ask", cwd: wt.path, schema: judged, label: "threads" },
+      const got = await niwa.ask(
+        { ...seatOptions(seats.reviewer), mode: "ask", cwd: wt.path, schema: judged, key: "threads" },
         brief(stepTag("babysit", "threads"), text, task, [
           ...BUGBOT_REFERENCE,
           "Review only. The workflow reports your verdicts. Do not push, reply, resolve or rerun a pipeline. Judge each open thread on its merits against the code: real, noise with a concrete disproof, or escalate (billing, data, auth, security).",
@@ -134,10 +133,10 @@ export default workflow(
       if (escalated.length > 0) {
         let decision: string;
         try {
-          decision = await api().ask.choice(
+          decision = await niwa.ask.choice(
             `PR ${number} @ ${head} needs an owner decision on these open discussions:\n${escalated.map(one => `${one.discussion}: ${one.why}`).join("\n")}`,
             [{ id: "continue", label: "Continue with other evidence-backed findings" }, { id: "hold", label: "Hold this PR for owner review" }],
-            { label: "escalated-findings" },
+            { key: "escalated-findings" },
           );
         } catch (error) {
           if (!isRefusal(error) || !(error instanceof Error) || !["AskCancelled", "AskExpired"].includes(error.name)) throw error;
@@ -157,15 +156,15 @@ export default workflow(
       };
       const reply = async (discussion: string, body: string) => {
         if (!await matches(discussion, "before-reply")) return;
-        const written = await api().call("forge.comment.reply", { repo: target, number, discussion, body }, { label: "reply-" + discussion }) as { comment: number };
+        const written = await niwa.call("forge.comment.reply", { repo: target, number, discussion, body }, { key: "reply-" + discussion }) as { comment: number };
         if (!await matches(discussion, "before-resolve", written.comment)) return;
-        await api().call("forge.comment.resolve", { repo: target, number, discussion }, { label: "resolve-" + discussion });
+        await niwa.call("forge.comment.resolve", { repo: target, number, discussion }, { key: "resolve-" + discussion });
       };
       const real = threads.filter((thread) => thread.verdict === "real");
       if (real.length > 0) {
-        const { binding } = await api().call("pstack.pr.binding", { ...pr, head }, { label: "thread-binding" }) as { binding?: { worktree: { branch: string; repo: string } } };
+        const { binding } = await niwa.call("pstack.pr.binding", { ...pr, head }, { key: "thread-binding" }) as { binding?: { worktree: { branch: string; repo: string } } };
         if (binding?.worktree.branch !== read.branch || binding.worktree.repo !== repo.local) return blocked("The current head has no authoring receipt for the repository and branch needing review fixes.");
-        const author = await api().session({ ...await authorOptions("thread-fix", wt.path), label: "thread-fix" });
+        const author = await niwa.sessions.open({ ...await authorOptions("thread-fix", wt.path), key: "thread-fix" });
         const repair = await author.ask(
           brief(stepTag("babysit", "thread-fix"), text, task, [
             ...BUGBOT_REFERENCE,
@@ -177,8 +176,8 @@ export default workflow(
           { schema: z.discriminatedUnion("kind", [
             z.strictObject({ kind: z.literal("pushed"), sha: z.string().regex(/^[0-9a-f]{40}$/), proof: z.string().trim().min(1) }),
             z.strictObject({ kind: z.literal("blocked"), why: z.string().trim().min(1) }),
-          ]), label: "thread-fix" },
-        ).finally(() => author.end());
+          ]), key: "thread-fix" },
+        ).finally(() => author.end({ key: "thread-fix-end" }));
         if (repair.kind === "blocked") return { status: "blocked" as const, mode, threads, ci: "unread", head, why: repair.why };
         const pushed = await readPr("thread-fix-head");
         if (!sameFrontier(read, pushed, repair.sha) || head === repair.sha ||
@@ -195,35 +194,35 @@ export default workflow(
     }
     if (mode === "threads-only") return { status: "reported" as const, mode, threads, ci: "unread", head };
 
-    phase("CI");
+    niwa.phase("CI");
     if (mode === "check") {
       const check = z.object({ head: z.string(), state: z.enum(["none", "pending", "green", "red"]) }).parse(
-        await api().call("forge.checks.read", { repo: target, number }, { label: "checks" }),
+        await niwa.call("forge.checks.read", { repo: target, number }, { key: "checks" }),
       );
       const ready = check.head === head && check.state === "green" && threads.length === 0;
       return { status: ready ? "merge-ready" as const : "reported" as const, mode, threads, ci: check.state, head: check.head };
     }
     const untilHeadPipeline = async (key: string, sha: string) => {
-      const deadline = await api().now({ label: `${key}-start` }) + 7_200_000;
+      const deadline = await niwa.now({ key: `${key}-start` }) + 7_200_000;
       let from: number | undefined;
       for (let round = 1; ; round++) {
         const current = await readPr(`${key}-frontier-${round}`);
         if (!sameFrontier(read, current, sha)) return { outcome: "moved" as const };
-        const { items } = await api().call("forge.pipeline.read", { repo: target, sha, kind: "head" }, { label: `${key}-read-${round}` }) as { items: Pipeline[] };
+        const { items } = await niwa.call("forge.pipeline.read", { repo: target, sha, kind: "head" }, { key: `${key}-read-${round}` }) as { items: Pipeline[] };
         const latest = items.filter(one => one.pr === number && one.sourceSha === sha).sort((a, b) => b.pipeline - a.pipeline)[0];
         if (latest?.state === "success") return { outcome: "green" as const, pipeline: latest.pipeline };
         if (latest?.state === "failed" || latest?.state === "canceled") return { outcome: "red" as const, pipeline: latest.pipeline };
-        const remaining = deadline - await api().now({ label: `${key}-now-${round}` });
+        const remaining = deadline - await niwa.now({ key: `${key}-now-${round}` });
         if (remaining <= 0) return { outcome: "timed-out" as const };
         const filter = { "pr.repo.host": target.host, "pr.repo.path": target.path, "pr.number": number };
-        const waited = await api().wait("forge.checks", { filter, ...(from === undefined ? {} : { from }), timeout: Math.min(30_000, remaining), label: `${key}-wait-${round}` });
+        const waited = await niwa.wait("forge.checks", { filter, ...(from === undefined ? {} : { from }), timeout: Math.min(30_000, remaining), key: `${key}-wait-${round}` });
         if (!("timedOut" in waited)) from = waited.at;
       }
     };
     let ci = await untilHeadPipeline("ci-0", head);
     if (mode === "drive") {
       for (let round = 1; ci.outcome === "red" && repairs < rounds; round++) {
-        const done = await api().ask({ ...seatOptions(seats.reviewer), mode: "ask", cwd: wt.path, visible: [], label: `fix-${round}`,
+        const done = await niwa.ask({ ...seatOptions(seats.reviewer), mode: "ask", cwd: wt.path, visible: [], key: `fix-${round}`,
           schema: z.discriminatedUnion("kind", [
             z.strictObject({ kind: z.literal("repair"), why: z.string().trim().min(1) }),
             z.strictObject({ kind: z.literal("blocked"), why: z.string().trim().min(1) }),
@@ -244,27 +243,27 @@ export default workflow(
           case "flake": {
             if (retried || ci.pipeline === undefined || !sameFrontier(read, now, head)) return blocked(done.why);
             const selected = z.object({ items: z.array(z.object({ pipeline: z.number(), ref: z.string(), sourceSha: z.string(), pr: z.number().optional() })) }).parse(
-              await api().call("forge.pipeline.read", { repo: target, pipeline: ci.pipeline }, { label: "flake-pipeline" }),
+              await niwa.call("forge.pipeline.read", { repo: target, pipeline: ci.pipeline }, { key: "flake-pipeline" }),
             ).items.find((one) => one.pipeline === ci.pipeline && one.sourceSha === head && one.pr === number);
             if (selected === undefined) return blocked("No matching PR pipeline to retry");
-            await api().call("forge.pipeline.retry", { repo: target, ref: selected.ref, pipeline: selected.pipeline }, { label: "retry-flake" });
+            await niwa.call("forge.pipeline.retry", { repo: target, ref: selected.ref, pipeline: selected.pipeline }, { key: "retry-flake" });
             retried = true;
             ci = await untilHeadPipeline("ci-retry", head);
             continue;
           }
           case "repair": {
             repairs++;
-            const { binding } = await api().call("pstack.pr.binding", { ...pr, head }, { label: `fix-binding-${round}` }) as { binding?: { worktree: { branch: string; repo: string } } };
+            const { binding } = await niwa.call("pstack.pr.binding", { ...pr, head }, { key: `fix-binding-${round}` }) as { binding?: { worktree: { branch: string; repo: string } } };
             if (binding?.worktree.branch !== read.branch || binding.worktree.repo !== repo.local) return blocked("The red head has no authoring receipt for this repository and branch.");
             const fix = await makeWorktree({ repo: repo.local, base: head, description: `Fix the head of ${number}` });
-            const author = await api().session({ ...await authorOptions(`author-${round}`, fix.path), label: `author-${round}` });
+            const author = await niwa.sessions.open({ ...await authorOptions(`author-${round}`, fix.path), key: `author-${round}` });
             const repair = await author.ask(brief(stepTag("babysit", "repair"), text, task, [
               `Repair only the change's diagnosed CI failure from ${head}, verify it, and publish a fast-forward to ${read.branch}. Stop if the remote head changed.`,
               "Do not rebase, retarget, force-push, merge, edit other refs or reply to threads.", done.why,
             ]), { schema: z.discriminatedUnion("kind", [
               z.strictObject({ kind: z.literal("pushed"), sha: z.string().regex(/^[0-9a-f]{40,64}$/) }),
               z.strictObject({ kind: z.literal("blocked"), why: z.string().trim().min(1) }),
-            ]), label: `repair-${round}` }).finally(() => author.end());
+            ]), key: `repair-${round}` }).finally(() => author.end({ key: `author-${round}-end` }));
             if (repair.kind === "blocked") return blocked(repair.why);
             const after = await readPr(`after-repair-${round}`);
             if (!sameFrontier(read, after, repair.sha) || after.head === head ||
@@ -298,11 +297,11 @@ export default workflow(
 
     if (mode !== "drive") return inspect();
     for (let pass = 1; ; pass++) {
-      const outcome = await api().scope(`frontier-${pass}`, undefined, inspect);
+      const outcome = await niwa.scope(`frontier-${pass}`, undefined, inspect);
       if (!("repeat" in outcome)) return outcome;
       const { repeat, ...result } = outcome;
       if (!repeat || pass > rounds) return result;
       nextHead = result.head;
     }
-  },
+  }),
 );

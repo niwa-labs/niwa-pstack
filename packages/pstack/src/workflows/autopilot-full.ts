@@ -8,7 +8,7 @@ import { gitRun } from "./lib/git.ts";
 import { currentPlan, goFound } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { openNodes } from "./lib/plan.ts";
-import { api, forgeRepo, roles } from "./lib/script.ts";
+import { api, forgeRepo, roles, withClient } from "./lib/script.ts";
 import { ship } from "./lib/ship.ts";
 import type { Shipped } from "./lib/ship.ts";
 import text from "./texts/autopilot-full.json";
@@ -16,7 +16,6 @@ import text from "./texts/autopilot-full.json";
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
 declare const record: ScriptApi["record"];
-declare function phase(title: string): void;
 
 const row = z.strictObject({
   node: z.string(), pr: z.number().optional(), head: z.string().optional(), verified: z.boolean(), go: z.boolean(),
@@ -66,18 +65,18 @@ export default workflow(
       { title: "Land", detail: "Each verified node lands under the merge policy" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, method }) => {
+  async ({ task, repo, worktrees, base, plan: of, method }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
     const target = forgeRepo(repo);
     const change = `${target.host}/${target.path}`;
-    phase("Gates");
+    niwa.phase("Gates");
     let plan = await currentPlan("plan", of);
     let nodes = openNodes(plan);
     const known = new Set(nodes.map(({ id }) => id));
     const rows = new Map<string, output<typeof row>>();
     const checkpoint = async (item: output<typeof row>) => {
       rows.set(item.node, item);
-      await api().emit(Checkpoint, { ...item, plan: of, project: change }, { label: `checkpoint-${item.node}` });
+      await niwa.emit(Checkpoint, { ...item, plan: of, project: change }, { key: `checkpoint-${item.node}` });
     };
     const merged = new Map<string, { sha: string; cwd: string; text: string; note?: string }>();
     const lane = { playbook: text, repo, base, worktrees, roles: seats };
@@ -86,7 +85,7 @@ export default workflow(
       if (wave > 0) {
         const latest = await currentPlan(`wave-${wave}-plan`, of);
         if (latest.rev !== plan.rev) {
-          api().log(`Plan ${of} changed from revision ${plan.rev} to ${latest.rev}. Re-evaluating undispatched nodes with the current owner go.`);
+          niwa.log(`Plan ${of} changed from revision ${plan.rev} to ${latest.rev}. Re-evaluating undispatched nodes with the current owner go.`);
           plan = latest;
           nodes = openNodes(plan);
           for (const node of nodes) known.add(node.id);
@@ -112,13 +111,13 @@ export default workflow(
       }
       if (ready.length === 0) break;
 
-      phase("Build");
-      const deliveries = await api().parallel(Object.fromEntries(ready.map(node => {
+      niwa.phase("Build");
+      const deliveries = await niwa.parallel(Object.fromEntries(ready.map(node => {
         const opts = { ...lane, task: `${task}\n\nThis pull request: ${node.text}`, title: node.text.split("\n")[0]?.slice(0, 120) ?? node.id };
         return [node.id, async () => ({ opts, result: await supervisedDelivery(`node-${node.id}`, opts) })];
       })));
 
-      phase("Land");
+      niwa.phase("Land");
       for (const node of ready) {
         const go = nodeGo.get(node.id) === true;
         const delivery = deliveries[node.id]!;
@@ -158,5 +157,5 @@ export default workflow(
           : node.after.some(parent => known.has(parent) && !merged.has(parent)) ? "Waiting for a prerequisite to land."
           : `The local ${base} does not contain a prerequisite's observed merge commit.` };
     }) };
-  },
+  }),
 );

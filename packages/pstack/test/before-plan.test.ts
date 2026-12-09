@@ -78,7 +78,9 @@ test("Feature reads back a durable report before framing, and an invalid answer 
     workflow: (_declaration: unknown, run: unknown) => run,
     phase: (name: string) => trace.push(name),
     session: () => { throw new Error("unexpected session"); },
-    call: async (name: string, input: unknown, { label }: { label: string }) => {
+    sessions: { open: () => { throw new Error("unexpected session"); } },
+    call: async (name: string, input: unknown, opts: { key?: string; label?: string }) => {
+      const label = opts.key ?? opts.label ?? "";
       trace.push(label);
       if (name === "pstack.roles") return ROLES;
       const action = actions.get(name)!;
@@ -91,9 +93,10 @@ test("Feature reads back a durable report before framing, and an invalid answer 
       }
       return action.output.parse(await action.run(value, {} as ActionContext));
     },
-    ask: async (options: { label: string; schema: z.ZodType }, prompt: string) => {
-      trace.push(options.label);
-      if (options.label === "frame") {
+    ask: async (options: { key?: string; label?: string; schema: z.ZodType }, prompt: string) => {
+      const label = options.key ?? options.label ?? "";
+      trace.push(label);
+      if (label === "frame") {
         const digest = /Niwa artifact sha256:([0-9a-f]{64})/.exec(prompt)?.[1] ?? "";
         expect(readFileSync(join(home, "artifacts", digest), "utf8")).toBe(report);
         expect(prompt).toContain(JSON.stringify(report));
@@ -108,18 +111,18 @@ test("Feature reads back a durable report before framing, and an invalid answer 
   Object.assign(globals, runtime);
   try {
     const feature = (await import("../src/workflows/feature-with-research.ts")).default as unknown as
-      (args: { task: string; repo: typeof repo; worktrees: string; base: string }) => Promise<unknown>;
+      (args: { task: string; repo: typeof repo; worktrees: string; base: string }, niwa: typeof runtime) => Promise<unknown>;
     const args = { task, repo, worktrees: "/trees", base: "main" };
-    await expect(feature(args)).rejects.toBe(stop);
+    await expect(feature(args, runtime)).rejects.toBe(stop);
     expect(trace).toEqual(["Research", "before-plan-settings", "before-plan-research-code-research", "before-plan-report-code-research", "roles", "Frame", "frame"]);
     trace.length = 0;
     markdown = " ";
-    await expect(feature(args)).rejects.toThrow(/markdown/);
+    await expect(feature(args, runtime)).rejects.toThrow(/markdown/);
     expect(trace).toEqual(["Research", "before-plan-settings", "before-plan-research-code-research"]);
     trace.length = 0;
     readable = false;
     markdown = report;
-    await expect(feature(args)).rejects.toThrow("research artifact is unavailable");
+    await expect(feature(args, runtime)).rejects.toThrow("research artifact is unavailable");
     expect(trace).toEqual(["Research", "before-plan-settings", "before-plan-research-code-research", "before-plan-report-code-research"]);
   } finally {
     for (const [name, descriptor] of Object.entries(original)) {
@@ -151,7 +154,7 @@ test("routed and direct Feature preserve the original path without extensions", 
     expect((await start(made, "feature", { task })).outcome).toMatchObject({ status: "done", result: { status: "verified" } });
     expect(made.harnesses.of("feature:frame")).toHaveLength(2);
     expect(made.harnesses.calls.some(({ step, prompt }) => step.includes("before-plan") || prompt.includes("Niwa artifact"))).toBe(false);
-    expect(await recordsOf(made.host, "niwa.step.outcome")).not.toEqual(expect.arrayContaining([
+    expect(await recordsOf(made.host, "workflow.step.settled")).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ data: expect.objectContaining({ key: expect.stringContaining("before-plan") }) }),
     ]));
   } finally {
@@ -201,16 +204,18 @@ test("Feature runs ordered research after routing and hands verified on-disk rep
     expect(direct.outcome).toMatchObject({ status: "done", result: { status: "verified" } });
     expect(refs.slice(2)).toEqual(refs.slice(0, 2));
 
-    await made.asOwner("workflow.resume", { run: direct.run });
+    const resumed = await made.asOwner("workflow.resume", { run: direct.run }) as { run: string; superseded?: string };
+    expect(resumed.superseded).toBe(direct.run);
     const results = async () => (await recordsOf(made.host, "workflow.run.finished"))
-      .map(({ data }) => data as { run: string; outcome: unknown }).filter(({ run }) => run === direct.run);
+      .map(({ data }) => data as { run: string; outcome: unknown })
+      .filter(({ run }) => run === direct.run || run === resumed.run);
     await eventually(async () => (await results()).length === 2, 10_000, "Feature did not replay to completion");
     expect((await results()).map(({ outcome }) => outcome)).toEqual([direct.outcome, direct.outcome]);
     expect(made.harnesses.of(first)).toHaveLength(2);
     expect(made.harnesses.of(second)).toHaveLength(2);
     expect(made.harnesses.of("feature:frame")).toHaveLength(2);
     const reused = (await recordsOf(made.host, "workflow.step.reused"))
-      .map(({ data }) => data as { run: string; key: string }).filter(({ run }) => run === direct.run);
+      .map(({ data }) => data as { run: string; key: string }).filter(({ run }) => run === resumed.run);
     expect(reused.map(({ key }) => key)).toEqual(expect.arrayContaining([
       "label:before-plan-settings", "label:before-plan-research-code-research", "label:before-plan-report-code-research",
       "label:before-plan-research-audit", "label:before-plan-report-audit",

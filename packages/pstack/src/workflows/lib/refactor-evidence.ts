@@ -18,7 +18,7 @@ export async function reshape(opts: LaneOpts & {
     hypothesis: detail, change: detail, files: z.array(scratchFileSchema()).min(1).max(50).optional(),
   });
   const planned = await api().ask({
-    ...seatOptions(opts.roles.lead), mode: "ask", cwd: opts.repo.local, visible: [], label: "characterize",
+    ...seatOptions(opts.roles.lead), mode: "ask", cwd: opts.repo.local, visible: [], key: "characterize",
     schema: z.strictObject({
       predicate: detail,
       probe: commandSchema(),
@@ -35,7 +35,7 @@ export async function reshape(opts: LaneOpts & {
       : "Plan small behavior-preserving units. Subtract before reshaping. Migrate every caller in the same wave and avoid compatibility shims.",
   ]));
   if (opts.broad && planned.checkpoint !== undefined && !await api().ask.confirm(
-    `Proceed with these phases? ${planned.checkpoint}\n\n${JSON.stringify(planned, null, 2)}`, { label: "approve-phases" },
+    `Proceed with these phases? ${planned.checkpoint}\n\n${JSON.stringify(planned, null, 2)}`, { key: "approve-phases" },
   )) return { status: "stopped" as const, why: "The owner declined the designed phases.", receipts: [] };
 
   const baseline = await makeWorktree({ repo: opts.repo.local, base: opts.base, description: "Pre-refactor behavior" });
@@ -67,7 +67,7 @@ export async function reshape(opts: LaneOpts & {
         return { kind: "reject" as const, why: "The new artifact did not replay the baseline.", proof };
       }
       const review = await api().ask({
-        ...seatOptions(opts.roles.reviewer), mode: "ask", cwd: artifact.path, visible: [], label: "reader-load",
+        ...seatOptions(opts.roles.reviewer), mode: "ask", cwd: artifact.path, visible: [], key: "reader-load",
         schema: z.strictObject({ keep: z.boolean(), why: detail }),
       }, brief(stepTag(opts.playbook.name, "reader-load"), opts.playbook, opts.task, [
         "Inspect before and after. Keep the unit only if this shape reduces indirection, hidden state or the effort of tracing callers. Identify the actual difference and look for missed callers and workarounds.",
@@ -80,7 +80,7 @@ export async function reshape(opts: LaneOpts & {
     if (result.kind === "reject") {
       if (!opts.broad) return { status: "stopped" as const, why: result.why, receipts };
       const decision = await api().scope("replan-" + (index + 1), undefined, () => api().ask({
-        ...seatOptions(opts.roles.lead), mode: "ask", cwd: opts.repo.local, visible: [], label: "revise-phases",
+        ...seatOptions(opts.roles.lead), mode: "ask", cwd: opts.repo.local, visible: [], key: "revise-phases",
         schema: z.discriminatedUnion("kind", [
           z.strictObject({ kind: z.literal("retry"), why: detail, phases: z.array(unitSchema).min(1).max(12) }),
           z.strictObject({ kind: z.literal("stop"), why: detail }),

@@ -8,7 +8,7 @@ import { z } from "zod";
 
 const roots: string[] = [];
 const globals = globalThis as Record<string, unknown>;
-const names = ["z", "workflow", "phase", "call", "ask", "session", "parallel", "scope", "read", "stream", "wait", "sleep", "now", "random"];
+const names = ["z", "workflow", "phase", "call", "ask", "session", "sessions", "parallel", "scope", "read", "stream", "wait", "sleep", "now", "random"];
 const roles = {
   lead: { harness: "lead", vendor: "lead-vendor" },
   author: { harness: "author", box: true },
@@ -16,8 +16,9 @@ const roles = {
   verifier: { harness: "verifier", vendor: "verifier-vendor" },
   judge: { harness: "judge", vendor: "judge-vendor" },
 };
-type Options = { cwd: string; label: string; harness: string; schema: z.ZodType };
-type Answer = (options: Options, prompt: string) => unknown;
+type Options = { cwd: string; key?: string; label?: string; harness: string; schema: z.ZodType };
+type NormalizedOptions = Omit<Options, "label"> & { label: string };
+type Answer = (options: NormalizedOptions, prompt: string) => unknown;
 type Handler = (input: Record<string, unknown>, label: string) => unknown;
 const empty = () => Promise.resolve();
 
@@ -53,22 +54,30 @@ function setup(answers: Record<string, unknown>, actions: Record<string, Handler
   const repo = { local, host: "forge.example.invalid", path: "org/repo" };
   let serial = 0;
   let published: { sha: string; branch: string } | undefined;
-  const turns: Array<Options & { prompt: string }> = [];
+  const turns: Array<NormalizedOptions & { prompt: string }> = [];
   const calls: Array<{ name: string; input: Record<string, unknown>; label: string }> = [];
   const requests: string[] = [];
   const scopes: string[] = [];
   const childResults: Record<string, unknown> = {};
   const ask = async (opts: Options, prompt: string) => {
-    turns.push({ ...opts, prompt });
-    const value = answers[opts.label];
-    if (value === undefined) throw new Error("Unexpected turn " + opts.label);
-    return opts.schema.parse(typeof value === "function" ? await (value as Answer)(opts, prompt) : value);
+    const label = opts.key ?? opts.label ?? "";
+    const normalized = { ...opts, label };
+    turns.push({ ...normalized, prompt });
+    const value = answers[label];
+    if (value === undefined) throw new Error("Unexpected turn " + label);
+    return opts.schema.parse(typeof value === "function" ? await (value as Answer)(normalized, prompt) : value);
   };
-  const respond = async (_prompt: string, opts: { label: string }) => {
-    requests.push(opts.label);
-    if (!Object.hasOwn(owner, opts.label)) throw new Error("Unexpected owner request " + opts.label);
-    return owner[opts.label];
+  const respond = async (_prompt: string, opts: { key?: string; label?: string }) => {
+    const label = opts.key ?? opts.label ?? "";
+    requests.push(label);
+    if (!Object.hasOwn(owner, label)) throw new Error("Unexpected owner request " + label);
+    return owner[label];
   };
+  const openSession = async (opts: Options) => ({
+    address: { kind: "session", id: opts.harness + "-id", harness: opts.harness },
+    ask: (prompt: string, extra: Partial<Options>) => ask({ ...opts, ...extra }, prompt),
+    end: empty,
+  });
   Object.assign(globals, {
     z, workflow: (definition: unknown, run: unknown) => ({ definition, run }), phase: () => {},
     stream: empty, wait: empty, sleep: empty, now: async () => 0, random: () => 0,
@@ -82,12 +91,10 @@ function setup(answers: Record<string, unknown>, actions: Record<string, Handler
         records: [{ data: { outcome: { status: "done", result: childResults[filter.run] } } }],
       }),
     },
-    session: async (opts: Options) => ({
-      address: { kind: "session", id: opts.harness + "-id", harness: opts.harness },
-      ask: (prompt: string, extra: Partial<Options>) => ask({ ...opts, ...extra }, prompt),
-      end: empty,
-    }),
-    call: async (name: string, input: Record<string, unknown>, { label = name }: { label?: string } = {}) => {
+    session: openSession,
+    sessions: { open: openSession },
+    call: async (name: string, input: Record<string, unknown>, opts: { key?: string; label?: string } = {}) => {
+      const label = opts.key ?? opts.label ?? name;
       calls.push({ name, input, label });
       if (actions[name]) return actions[name](input, label);
       switch (name) {
@@ -134,8 +141,8 @@ function setup(answers: Record<string, unknown>, actions: Record<string, Handler
 }
 
 async function invoke(registered: unknown, input: unknown) {
-  const program = registered as { definition: { input: z.ZodType; output: z.ZodType }; run: (args: unknown) => Promise<unknown> };
-  return program.definition.output.parse(await program.run(program.definition.input.parse(input)));
+  const program = registered as { definition: { input: z.ZodType; output: z.ZodType }; run: (args: unknown, niwa: unknown) => Promise<unknown> };
+  return program.definition.output.parse(await program.run(program.definition.input.parse(input), globals));
 }
 
 const prNote = { title: "refactor(reader): simplify read", sections: [

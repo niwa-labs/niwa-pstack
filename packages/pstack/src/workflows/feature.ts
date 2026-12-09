@@ -35,5 +35,5 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  run,
+  async (args, niwa) => run(args, niwa),
 );

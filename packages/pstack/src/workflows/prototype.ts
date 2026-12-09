@@ -11,13 +11,12 @@ import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { buildSwitcher, readScratchFile, scratchFileSchema } from "./lib/prototype-evidence.ts";
-import { api, authorOptions, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { authorOptions, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/prototype.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const why = z.string().min(1).max(4000);
 const variantList = z.array(z.strictObject({
@@ -81,11 +80,11 @@ export default workflow(
       { title: "Recommend", detail: "The lead picks one" },
     ],
   },
-  async ({ task, repo, worktrees, base, handoff }) => {
+  async ({ task, repo, worktrees, base, handoff }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Scope");
-    const scope = await api().ask(
-      { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: scoped, label: "scope" },
+    niwa.phase("Scope");
+    const scope = await niwa.ask(
+      { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: scoped, key: "scope" },
       brief(stepTag("prototype", "scope"), text, task, [
         "If the direction is set, choose decide and give the unresolved decision and useful variants. One is enough for a single empirical question. For an open design space, choose explore to gather references and ask the owner for a direction before building. Name the matching surface.",
         "If no decision needs a prototype, choose none and propose the Feature route if the request is a build.",
@@ -97,10 +96,10 @@ export default workflow(
     };
     const continueTo = async (route: Z.output<typeof continuation> | undefined, evidence: string): Promise<{ continuation?: Z.output<typeof continuationResult> }> => {
       if (handoff === false || route === undefined) return {};
-      if (!await api().ask.confirm(`Continue to ${route} with this prototype decision?\n\n${evidence}`, { label: "continue" })) return {};
+      if (!await niwa.ask.confirm(`Continue to ${route} with this prototype decision?\n\n${evidence}`, { key: "continue" })) return {};
       if (route === "architect") {
-        const { contested, ...advice } = await api().ask({
-          ...seatOptions(seats.reviewer), mode: "ask", cwd: repo.local, label: "architect",
+        const { contested, ...advice } = await niwa.ask({
+          ...seatOptions(seats.reviewer), mode: "ask", cwd: repo.local, key: "architect",
           schema: adviceSchema.extend({ contested: z.boolean().optional() }),
         }, brief(stepTag("prototype", "architect"), text, task, [
           "Trace the production callers and state ownership. Compare shapes for this choice and propose the types, signatures and observable checks. Read only.",
@@ -124,18 +123,18 @@ export default workflow(
         variants = scope.variants;
         break;
       case "explore": {
-        const board = await api().ask({
-          ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: moodboard, label: "references",
+        const board = await niwa.ask({
+          ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: moodboard, key: "references",
         }, brief(stepTag("prototype", "references"), text, task, [
           `The decision: ${scope.decision}`,
           "Look for observable prior art and cite the sources you can inspect. Summarize themes, layouts and interaction patterns. Present alternative directions, with proposed scratch variants under each. Hold all builds until the owner's selection.",
         ]));
         const options = board.directions.map(({ label }, index) => ({ id: `direction-${index}`, label }));
-        const picked = await api().ask.choice([
+        const picked = await niwa.ask.choice([
           scope.decision,
           ...board.references.map(({ source, observation }) => `- ${observation} (${source})`),
           ...board.directions.map(({ label, rationale }) => `- ${label}: ${rationale}`),
-        ].join("\n"), [...options, { id: "stop", label: "Stop without building" }], { label: "choose-direction" });
+        ].join("\n"), [...options, { id: "stop", label: "Stop without building" }], { key: "choose-direction" });
         if (picked === "stop") return { status: "no-decision" as const, why: "The owner stopped before building." };
         const direction = board.directions[options.findIndex(({ id }) => id === picked)];
         if (direction === undefined) throw new Error("Unrecognized prototype direction");
@@ -149,11 +148,11 @@ export default workflow(
       }
     }
     const buildRound = async (variants: Z.output<typeof variantList>, prior: string | undefined) => {
-      const built = await api().parallel(variants.map((variant) => async () => {
+      const built = await niwa.parallel(variants.map((variant) => async () => {
         const wt = await makeWorktree({ repo: repo.local, base, description: `Prototype ${variant.name}: ${scope.decision}`.slice(0, 120) });
-        const author = await api().session({
+        const author = await niwa.sessions.open({
           ...await authorOptions(`author-${variant.name}`, wt.path),
-          box: { only: ["project", "toolchains"] }, visible: [], label: `author-${variant.name}`,
+          box: { only: ["project", "toolchains"] }, visible: [], key: `author-${variant.name}`,
         });
         try {
           const seen = await author.ask(
@@ -165,15 +164,15 @@ export default workflow(
                 ? "Return entry as a self-contained HTML file with inline local assets, screenshot as a relative image path, interaction as what you drove and saw, and the command that drives that interaction and captures the screenshot again."
                 : "For behavior or timing, return the executable argv in command so the workflow can replay the observation.",
             ]),
-            { schema: artifact, label: `build-${variant.name}` },
+            { schema: artifact, key: `build-${variant.name}` },
           );
           return { name: variant.name, path: wt.path, ...seen };
         } finally {
-          await author.end();
+          await author.end({ key: `author-${variant.name}-end` });
         }
       }));
       let switcher: string | undefined;
-      const observations = await api().parallel(built.map((one) => async () => {
+      const observations = await niwa.parallel(built.map((one) => async () => {
         if (scope.surface === "visual") {
           if (one.entry === undefined || one.screenshot === undefined || one.interaction === undefined || one.command === undefined) {
             throw new Error("Visual variant lacks its entry, screenshot, or interaction replay: " + one.name);
@@ -195,7 +194,7 @@ export default workflow(
         return { ...one, replay: replay.output };
       }));
       if (scope.surface === "visual" && observations.length > 1) {
-        const entries = await api().parallel(observations.map((one) => async () => {
+        const entries = await niwa.parallel(observations.map((one) => async () => {
           const html = await readScratchFile("entry-" + one.name, one.path, one.entry!);
           return { name: one.name, html };
         }));
@@ -203,8 +202,8 @@ export default workflow(
         switcher = await buildSwitcher(comparison.path, entries);
       }
       const names = new Set(variants.map(({ name }) => name));
-      const recommendation = await api().ask({
-        ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, label: "recommend",
+      const recommendation = await niwa.ask({
+        ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, key: "recommend",
         schema: z.discriminatedUnion("kind", [
           z.strictObject({ kind: z.literal("pick"), recommend: z.string().refine((name) => names.has(name), "Choose a built variant"), why, route: continuation.optional() }),
           z.strictObject({ kind: z.literal("revise"), variants: variantList, why }),
@@ -218,13 +217,13 @@ export default workflow(
       ]));
       return { built: observations, recommendation, switcher };
     };
-    phase("Build");
+    niwa.phase("Build");
     for (let round = 1; ; round++) {
-      const result = await api().scope(`prototype-round-${round}`, undefined, () => buildRound(variants, prior));
+      const result = await niwa.scope(`prototype-round-${round}`, undefined, () => buildRound(variants, prior));
       const picked = result.recommendation;
       switch (picked.kind) {
         case "pick": {
-          phase("Recommend");
+          niwa.phase("Recommend");
           const selected = JSON.stringify({
             selected: result.built.find(({ name }) => name === picked.recommend)?.path,
             variant: picked.recommend, decision: scope.decision, why: picked.why, switcher: result.switcher,
@@ -237,7 +236,7 @@ export default workflow(
           };
         }
         case "stop":
-          phase("Recommend");
+          niwa.phase("Recommend");
           return { status: "no-decision" as const, why: picked.why };
         case "revise":
           variants = picked.variants;
@@ -249,5 +248,5 @@ export default workflow(
         }
       }
     }
-  },
+  }),
 );

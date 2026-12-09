@@ -25,7 +25,7 @@ interface ReadPr {
 }
 
 const readPr = async (key: string, pr: PrRef): Promise<ReadPr> =>
-  (await api().call("forge.pr.read", { repo: { host: pr.repo.host, path: pr.repo.path }, number: pr.number }, { label: key })) as ReadPr;
+  (await api().call("forge.pr.read", { repo: { host: pr.repo.host, path: pr.repo.path }, number: pr.number }, { key })) as ReadPr;
 
 /**
  * Whether trunk's changes since the pull request branched can affect it: its head as the forge has it, against `base`
@@ -57,7 +57,7 @@ async function patchId(key: string, cwd: string, from: string, to: string): Prom
   const hashed = (await api().call("proc.run", {
     cmd: ["bash", "-o", "pipefail", "-c", 'git diff --no-ext-diff --no-textconv --binary "$1" "$2" | git patch-id --stable', "patch-id", from, to],
     cwd, timeout: 60_000,
-  }, { label: key })) as { exit: number; tail: string; truncated: boolean };
+  }, { key })) as { exit: number; tail: string; truncated: boolean };
   if (hashed.exit !== 0 || hashed.truncated) throw new Error(`git patch-id failed: ${hashed.tail.trim().slice(-500)}`);
   return hashed.tail.trim().split(/\s+/)[0] ?? "";
 }

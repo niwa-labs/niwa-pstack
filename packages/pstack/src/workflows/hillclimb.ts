@@ -11,13 +11,12 @@ import { climbProofSchema, climbWakeSchema, runMeasuredClimb, waitForClimb } fro
 import { workloadSchema } from "./lib/parity-benchmark.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { better, measure, shell } from "./lib/measure.ts";
-import { api, authorOptions, stepTag } from "./lib/script.ts";
+import { authorOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/hillclimb.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const row = z.strictObject({
   attempt: z.number(),
@@ -53,18 +52,18 @@ export default workflow(
       { title: "Climb", detail: "One change, one measurement, keep or revert" },
     ],
   },
-  async ({ task, repo, base, worktrees, metric, direction, target, min, max, gate, noise, workload, publish, wake }) => {
+  async ({ task, repo, base, worktrees, metric, direction, target, min, max, gate, noise, workload, publish, wake }, niwa) => withClient(niwa, async () => {
     if (min > max) throw new Error("Minimum attempts exceeds maximum attempts");
-    phase("Baseline");
+    niwa.phase("Baseline");
     const wt = await makeWorktree({ repo: repo.local, base, description: `Hillclimb: ${task}`.slice(0, 120) });
     if (workload) return runMeasuredClimb({
       text, task, repo, base, worktrees, metric, direction, target, min, max, noise, workload, publish: publish ?? true, wake,
-    }, wt, () => phase("Climb"));
+    }, wt, () => niwa.phase("Climb"));
     const baseline = await measure("baseline", wt.path, metric);
     if (baseline === null) throw new Error(`the metric \`${metric}\` printed no number on trunk: fix the measurement before climbing`);
     if (gate !== undefined && (await shell("baseline-gate", wt.path, gate)).exit !== 0) throw new Error("Regression gate failed before the first attempt");
-    phase("Climb");
-    const author = await api().session({ ...await authorOptions("author", wt.path, true), label: "author" });
+    niwa.phase("Climb");
+    const author = await niwa.sessions.open({ ...await authorOptions("author", wt.path, true), key: "author" });
     const rows: Array<{ attempt: number; hypothesis: string; before: number; after: number | null; verdict: "kept" | "reverted" }> = [];
     let best = baseline;
     const reached = () => (direction === "lower" ? best <= target : best >= target);
@@ -79,7 +78,7 @@ export default workflow(
           `If you use a helper, start it on ${author.address.harness}.`,
           "Make one change for one hypothesis that names its mechanism, and commit it. Leave the measurement and regression commands unchanged and keep the checkout clean. The workflow alone keeps or reverts the attempt. Answer the hypothesis.",
         ]),
-        { schema: z.strictObject({ hypothesis: z.string().min(1).max(2000) }), label: `attempt-${String(attempt)}` },
+        { schema: z.strictObject({ hypothesis: z.string().min(1).max(2000) }), key: `attempt-${String(attempt)}` },
       );
       const after = await measure(`measure-${String(attempt)}`, wt.path, metric);
       const green = gate === undefined || (await shell(`gate-${attempt}`, wt.path, gate)).exit === 0;
@@ -88,8 +87,8 @@ export default workflow(
       else await gitOut(`revert-${String(attempt)}`, wt.path, ["reset", "-q", "--hard", before]);
       rows.push({ attempt, hypothesis: tried.hypothesis, before: was, after, verdict: kept ? "kept" : "reverted" });
     }
-    await author.end();
+    await author.end({ key: "author-end" });
     const head = await gitOut("head", wt.path, ["rev-parse", "HEAD"]);
     return { status: reached() ? ("reached" as const) : ("stopped" as const), baseline, final: best, worktree: wt.path, head, rows };
-  },
+  }),
 );

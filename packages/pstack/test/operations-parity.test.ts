@@ -29,27 +29,31 @@ afterEach(() => {
 
 type Input = Record<string, any>;
 type Handler = (input: Input, label: string) => unknown;
-type Script = { definition: { input?: z.ZodType; output: z.ZodType }; run: (args: unknown) => Promise<unknown> };
+type Script = { definition: { input?: z.ZodType; output: z.ZodType }; run: (args: unknown, niwa: unknown) => Promise<unknown> };
 
 function runtime(actions: Record<string, Handler> = {}, answers: Record<string, unknown> = {}) {
   const calls: Array<{ name: string; input: Input; label: string }> = [];
   const emitted: Array<{ name: string; data: unknown }> = [];
   const turns: string[] = [];
   const box: unknown[] = [];
-  const answer = (opts: { label: string; schema: z.ZodType }, prompt: string) => {
+  const answer = (opts: { key?: string; label?: string; schema: z.ZodType }, prompt: string) => {
+    const label = opts.key ?? opts.label ?? "";
     turns.push(prompt);
-    return opts.schema.parse(answers[opts.label]);
+    return opts.schema.parse(answers[label]);
+  };
+  const openSession = async (opts: { box: unknown }) => {
+    box.push(opts.box);
+    return { address: { kind: "session", id: "author-1", harness: "author" }, ask: async (prompt: string, opts: Parameters<typeof answer>[0]) => answer(opts, prompt), end: async () => undefined };
   };
   install({
     z, workflow: (definition: unknown, run: unknown) => ({ definition, run }), phase: () => undefined,
     record: (name: string, schema: z.ZodType) => ({ name, schema }),
     emit: async (record: { name: string; schema: z.ZodType }, data: unknown) => { emitted.push({ name: record.name, data: record.schema.parse(data) }); },
-    ask: Object.assign(answer, { choice: async (_: string, __: unknown, opts: { label: string }) => answers[opts.label] }),
-    session: async (opts: { box: unknown }) => {
-      box.push(opts.box);
-      return { address: { kind: "session", id: "author-1", harness: "author" }, ask: async (prompt: string, opts: Parameters<typeof answer>[0]) => answer(opts, prompt), end: async () => undefined };
-    },
-    call: async (name: string, input: Input, { label = name }: { label?: string } = {}) => {
+    ask: Object.assign(answer, { choice: async (_: string, __: unknown, opts: { key?: string; label?: string }) => answers[opts.key ?? opts.label ?? ""] }),
+    session: openSession,
+    sessions: { open: openSession },
+    call: async (name: string, input: Input, opts: { key?: string; label?: string } = {}) => {
+      const label = opts.key ?? opts.label ?? name;
       calls.push({ name, input, label });
       if (actions[name]) return actions[name](input, label);
       if (name === "pstack.roles") return roles;
@@ -80,7 +84,7 @@ function runtime(actions: Record<string, Handler> = {}, answers: Record<string, 
 
 async function run(script: unknown, args: unknown) {
   const { definition, run } = script as Script;
-  return definition.output.parse(await run(definition.input ? definition.input.parse(args) : args));
+  return definition.output.parse(await run(definition.input ? definition.input.parse(args) : args, globals));
 }
 
 async function check(script: unknown, args: unknown, outcome: unknown) {
@@ -273,9 +277,9 @@ test("Babysit reclassifies a discussion that changed after the review before try
   }, {
     threads: { threads: [{ discussion: finding.discussion, verdict: "noise", why: "Only the original body was reviewed" }] },
   });
-  const ask = globals.ask as ((opts: { label: string; schema: z.ZodType }, prompt: string) => unknown);
-  install({ ask: Object.assign((opts: { label: string; schema: z.ZodType }, prompt: string) =>
-    intake > 3 && opts.label === "threads" ? { threads: [{ discussion: finding.discussion, verdict: "escalate", why: "New decision" }] }
+  const ask = globals.ask as ((opts: { key?: string; label?: string; schema: z.ZodType }, prompt: string) => unknown);
+  install({ ask: Object.assign((opts: { key?: string; label?: string; schema: z.ZodType }, prompt: string) =>
+    intake > 3 && (opts.key ?? opts.label) === "threads" ? { threads: [{ discussion: finding.discussion, verdict: "escalate", why: "New decision" }] }
       : ask(opts, prompt), { choice: async () => "hold" }) });
   const { default: script } = await import("../src/workflows/babysit.ts");
   await check(script, { ...input, pr: 17, mode: "drive" }, { status: "blocked", threads: [{ verdict: "escalate" }] });
@@ -366,15 +370,7 @@ test("Autopilot replaces a timed-out verifier on the exact published head withou
     "evidence.covers": () => ({ covered: true, by: ["fresh"] }),
     "evidence.list": () => ({ items: [{ id: "fresh", author: latestVerifier }] }),
   });
-  install({
-    sleep: async () => new Promise(() => {}),
-    scope: async (_key: string, options: { onDeadline: string; onExit: string }, body: (scope: unknown) => Promise<unknown>) => {
-      expect(options).toMatchObject({ onDeadline: "skip", onExit: "cancel" });
-      void body({ start: (_key: string, run: () => Promise<unknown>) => { void run(); }, next: () => new Promise(() => {}) });
-      await timedOut.promise;
-      return undefined;
-    },
-    session: async ({ harness }: { harness: string }) => {
+  const openSession = async ({ harness }: { harness: string }) => {
     const address = harness === "author" ? original : { kind: "session", harness, id: `verifier-${++seq}` };
     return { address, end: async () => undefined, ask: async () => {
       if (harness === "author") return { sha: head, summary: "Original changes" };
@@ -385,7 +381,18 @@ test("Autopilot replaces a timed-out verifier on the exact published head withou
       latestVerifier = address;
       return { outcome: "pass", evidence: "Observed the requested surface at the bound head" };
     } };
-  } });
+  };
+  install({
+    sleep: async () => new Promise(() => {}),
+    scope: async (_key: string, options: { onDeadline: string; onExit: string }, body: (scope: unknown) => Promise<unknown>) => {
+      expect(options).toMatchObject({ onDeadline: "skip", onExit: "cancel" });
+      void body({ start: (_key: string, run: () => Promise<unknown>) => { void run(); }, next: () => new Promise(() => {}) });
+      await timedOut.promise;
+      return undefined;
+    },
+    session: openSession,
+    sessions: { open: openSession },
+  });
   const { supervisedDelivery } = await import("../src/workflows/lib/autopilot.ts");
   const { default: playbook } = await import("../src/workflows/texts/autopilot-full.json");
   const result = await supervisedDelivery("lost", { ...input, roles, playbook, title: "Change" });
@@ -465,7 +472,8 @@ test.each(["automatic", "manual", "moved", "unconditioned", "conflict", "queued"
       },
     });
     const prompts: string[] = [];
-    Object.assign(globals.ask as object, { confirm: async (prompt: string, { label }: { label: string }) => {
+    Object.assign(globals.ask as object, { confirm: async (prompt: string, opts: { key?: string; label?: string }) => {
+      const label = opts.key ?? opts.label ?? "";
       expect(interaction).toBe(true);
       expect(label).toContain(`-interaction-1-${lower}-${root}`);
       expect(prompt).toContain("Use the changed reader.");

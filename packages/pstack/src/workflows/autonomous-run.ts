@@ -8,14 +8,13 @@ import type { ScriptApi } from "@niwa-labs/script";
 import { gitOut, gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { shell } from "./lib/measure.ts";
-import { api, authorOptions, stepTag } from "./lib/script.ts";
+import { api, authorOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/autonomous-run.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
 declare const record: ScriptApi["record"];
-declare function phase(title: string): void;
 
 const row = z.strictObject({ iteration: z.number(), held: z.boolean(), change: z.string(), head: z.string() });
 const Attempt = record("attempt", row.extend({ worktree: z.string(), exit: z.number().nullable(), evidence: z.string() }));
@@ -40,8 +39,8 @@ export default workflow(
     emits: [Attempt],
     phases: [{ title: "Iterate", detail: "A change, then the predicate, until it holds" }],
   },
-  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs }) => {
-    phase("Iterate");
+  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs }, niwa) => withClient(niwa, async () => {
+    niwa.phase("Iterate");
     const wt = await makeWorktree({ repo: repo.local, base, description: `Autonomous run: ${task}`.slice(0, 120) });
     const rows: Array<{ iteration: number; held: boolean; change: string; head: string }> = [];
     let head = await gitOut("initial-head", wt.path, ["rev-parse", "HEAD"]);
@@ -60,15 +59,15 @@ export default workflow(
     const event = cadence?.event === "head" ? "forge.pr.head" : cadence?.event === "merged" ? "forge.pr.merged" : "forge.checks";
     // Capture the first position before the author starts, so events during an attempt can wake the next pass.
     let from = filter === undefined ? undefined
-      : (await api().read.records({ types: [event], filter, tail: 1 }, { label: "wake-position" })).next;
+      : (await niwa.read.records({ types: [event], filter, tail: 1 }, { key: "wake-position" })).next;
     let reason: string | undefined;
     let unchanged = false;
     for (let iteration = 1; last.exit !== 0 && iteration <= max; iteration += 1) {
       if (iteration > 1 && cadence) {
         if (filter === undefined) {
-          await api().sleep(cadence.heartbeatMs, { label: `heartbeat-${iteration}` });
+          await niwa.sleep(cadence.heartbeatMs, { key: `heartbeat-${iteration}` });
         } else {
-          const woke = await api().wait(event, { filter, ...(from === undefined ? {} : { from }), timeout: cadence.heartbeatMs, label: `wake-${iteration}` });
+          const woke = await niwa.wait(event, { filter, ...(from === undefined ? {} : { from }), timeout: cadence.heartbeatMs, key: `wake-${iteration}` });
           if (!("timedOut" in woke)) from = woke.at;
         }
         if (!await cleanAt(`wake-before-${iteration}`, head)) {
@@ -84,8 +83,8 @@ export default workflow(
         break;
       }
       const attempt = async () => {
-        const label = `author-${iteration}`;
-        const author = await api().session({ ...await authorOptions(label, wt.path, true), box: { only: ["project", "toolchains"] }, label });
+        const key = `author-${iteration}`;
+        const author = await niwa.sessions.open({ ...await authorOptions(key, wt.path, true), box: { only: ["project", "toolchains"] }, key });
         try {
           return await author.ask(
             brief(stepTag("autonomous-run", "attempt"), text, task, [
@@ -96,20 +95,20 @@ export default workflow(
               ...rows.slice(-3).map(one => `Prior attempt ${one.iteration} at ${one.head}: ${one.change}`),
               "Make one reversible, verifiable change. Keep only task-owned improvements and commit them locally. Report the change, discarded work, or a concrete dead end. The workflow owns the fixed predicate.",
             ]),
-            { schema: z.strictObject({ change: z.string().min(1).max(2000), deadEnd: z.string().trim().min(1).max(2000).optional() }), label: `attempt-${iteration}` },
+            { schema: z.strictObject({ change: z.string().min(1).max(2000), deadEnd: z.string().trim().min(1).max(2000).optional() }), key: `attempt-${iteration}` },
           );
         } finally {
-          await author.end();
+          await author.end({ key: `${key}-end` });
         }
       };
-      const did = await api().moveOnAfter(`bounded-attempt-${iteration}`, attemptTimeoutMs ?? "1h", attempt);
+      const did = await niwa.moveOnAfter(`bounded-attempt-${iteration}`, attemptTimeoutMs ?? "1h", attempt);
       const nextHead = await gitOut(`head-${iteration}`, wt.path, ["rev-parse", "HEAD"]);
       const linear = nextHead === head || (await gitRun(`ancestor-${iteration}`, wt.path, ["merge-base", "--is-ancestor", head, nextHead])).exit === 0;
       const checked = did === undefined ? { exit: null, out: "The authoring attempt timed out." }
         : !linear ? { exit: null, out: "The attempt rewrote previously recorded work." } : await shell(`check-${iteration}`, wt.path, predicate);
       const intact = await cleanAt(`after-${iteration}`, nextHead);
       const checkpoint = { iteration, held: checked.exit === 0 && intact, change: did?.change ?? checked.out, head: nextHead };
-      await api().emit(Attempt, { ...checkpoint, worktree: wt.path, exit: checked.exit, evidence: checked.out.slice(-2000) }, { label: `checkpoint-${iteration}` });
+      await niwa.emit(Attempt, { ...checkpoint, worktree: wt.path, exit: checked.exit, evidence: checked.out.slice(-2000) }, { key: `checkpoint-${iteration}` });
       rows.push(checkpoint);
       unchanged = nextHead === head && checked.exit === last.exit && checked.out === last.out;
       head = nextHead;
@@ -122,5 +121,5 @@ export default workflow(
     if (last.exit !== 0) reason ??= last.exit === null ? "The predicate did not exit." : "Attempt budget exhausted.";
     if (reason !== undefined) head = await gitOut("recovery-head", wt.path, ["rev-parse", "HEAD"]);
     return { status: reason === undefined ? "met" as const : "not-met" as const, worktree: wt.path, head, rows, ...(reason === undefined ? {} : { reason }) };
-  },
+  }),
 );

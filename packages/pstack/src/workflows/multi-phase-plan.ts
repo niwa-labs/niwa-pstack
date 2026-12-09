@@ -8,13 +8,12 @@ import { runBuiltin } from "./lib/catalog.ts";
 import { askGo } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { INTERACTION_REVIEW } from "./lib/plan.ts";
-import { api, forgeRepo, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { forgeRepo, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/multi-phase-plan.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const node = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/),
@@ -58,15 +57,15 @@ export default workflow(
       { title: "Go", detail: "The owner can review interactions and give go on this revision" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions }) => {
+  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Plan");
+    niwa.phase("Plan");
     const context: string[] = [];
     for (let attempt = 1; ; attempt++) {
-      const result = await api().scope("plan-revision-" + attempt, undefined, async () => {
-        phase("Plan");
-        const wrote = await api().ask(
-          { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: written, label: "plan" },
+      const result = await niwa.scope("plan-revision-" + attempt, undefined, async () => {
+        niwa.phase("Plan");
+        const wrote = await niwa.ask(
+          { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: written, key: "plan" },
           brief(stepTag("multi-phase-plan", "plan"), text, task, [
             "Answer the plan as nodes, one per pull request in landing order: an id, the one change it builds with its visible result and verification, the ids it waits for, and the files it may touch.",
             "When the change is one or two files with an obvious approach, answer skip with why.",
@@ -82,7 +81,7 @@ export default workflow(
         }
         if (wrote.kind === "preference") {
           if (!ask) return { status: "skipped" as const, why: wrote.question };
-          const preference = await api().ask.text(wrote.question, { label: "preference" });
+          const preference = await niwa.ask.text(wrote.question, { key: "preference" });
           return { context: "Owner product decision: " + preference };
         }
         const ids = new Set<string>();
@@ -103,20 +102,20 @@ export default workflow(
             one.files.length > 0 ? `files ${one.files.join(", ")}` : "",
           ].filter(Boolean).join("; "),
         }));
-        const set = await api().call("plan.set", { of: plan, goal: wrote.goal, items }, { label: "set" }) as { of: string; rev: number };
+        const set = await niwa.call("plan.set", { of: plan, goal: wrote.goal, items }, { key: "set" }) as { of: string; rev: number };
         const revision = { of: set.of, rev: set.rev };
         const planned = { status: "planned" as const, plan: revision, nodes: wrote.nodes, go: false };
         if (!ask) return planned;
-        phase("Go");
+        niwa.phase("Go");
         for (const one of reviewInteractions ? wrote.nodes : []) {
           if (one.interaction === undefined) continue;
-          const decision = await api().ask.choice(
+          const decision = await niwa.ask.choice(
             `Review the planned interaction for ${one.id} in revision ${revision.rev}. The live change still needs review before merge.\n\n${planItem(one)}`,
-            ["accept", "edit", "stop"], { label: "interaction-" + one.id },
+            ["accept", "edit", "stop"], { key: "interaction-" + one.id },
           );
           if (decision === "stop") return planned;
           if (decision === "edit") {
-            const feedback = await api().ask.text("What should change in " + one.id + "?", { label: "edit-" + one.id });
+            const feedback = await niwa.ask.text("What should change in " + one.id + "?", { key: "edit-" + one.id });
             return { context: JSON.stringify({ revision, previous: wrote, node: one.id, feedback }) };
           }
         }
@@ -127,7 +126,7 @@ export default workflow(
       if (result.status !== undefined) return result;
       context.push(result.context);
     }
-  },
+  }),
 );
 
 function planItem(one: import("zod").z.output<typeof node>) {

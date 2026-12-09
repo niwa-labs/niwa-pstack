@@ -50,11 +50,11 @@ export async function interrogate(
       const wt = await makeWorktree({ repo: opts.repo.local, base: initial.sha, description: `Adversary ${index + 1}: ${first}` });
       if (wt.baseSha !== initial.sha) throw new Error("The adversary checkout does not match its candidate");
       const checkouts = entries.map(([candidate, artifact]) => ({ candidate, sha: artifact.sha }));
-      const label = "adversary-" + (index + 1);
-      const { model: _authorModel, effort: _authorEffort, ...settings } = await authorOptions(label, wt.path);
+      const key = "adversary-" + (index + 1);
+      const { model: _authorModel, effort: _authorEffort, ...settings } = await authorOptions(key, wt.path);
       const found = await api().ask({
         ...settings, ...seatOptions(seat), mode: "full", worktree: undefined,
-        box: { only: ["project", "toolchains"] }, visible: [], label,
+        box: { only: ["project", "toolchains"] }, visible: [], key,
         schema: z.strictObject({ findings: z.array(finding).max(12) }),
       }, brief(stepTag("feature", "interrogate"), opts.playbook, opts.task, [
         "Break the stated intent with runs against the provided exact commits. Use only your own scratch checkout. Switch to the named commit before testing a different candidate. Keep any repro scripts in scratch and return a command that can run in a fresh copy. Report the exact exit and output and what the intent requires. Empty findings are valid.",

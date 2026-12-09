@@ -5,13 +5,12 @@ import { frame } from "./lib/change.ts";
 import { forensicsSchema } from "./lib/forensics.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { capture, captureFreshFile, evidenceSchema, exactCheckout } from "./lib/parity-proof.ts";
-import { roles } from "./lib/script.ts";
+import { roles, withClient } from "./lib/script.ts";
 import { reduceTrace, traceCaptureSchema } from "./lib/trace-reduction.ts";
 import text from "./texts/runtime-forensics.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const detail = z.string().trim().min(1).max(4000);
 const route = z.enum(["bug-fix", "perf-issue"]);
@@ -44,10 +43,10 @@ export default workflow(
     uses: ["pstack.roles", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*"],
     phases: [{ title: "Frame" }, { title: "Observe" }, { title: "Attribute" }],
   },
-  async ({ task, repo, base }) => {
+  async ({ task, repo, base }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Frame");
-    const got = await frame(text, { task, repo, roles: seats, label: "capture-plan", schema: plan, ask: [
+    niwa.phase("Frame");
+    const got = await frame(text, { task, repo, roles: seats, key: "capture-plan", schema: plan, ask: [
       "Name the target, driver and matching surface. Give a boxed command and output path to capture a real CPU, heap or CDP artifact. Keep the original capture outside tracked files.",
       "Specify temporary setup, two repeatable observations of the same mechanism, a contrasting control, concrete expected output strings, and teardown. The observation/control commands run inside one process while the instrumentation is active. Block with a concrete reason if that target or driver is unavailable.",
     ] });
@@ -61,7 +60,7 @@ export default workflow(
       return open("Allocate a capture path inside the isolated worktree", null);
     }
 
-    phase("Observe");
+    niwa.phase("Observe");
     const wt = await makeWorktree({ repo: repo.local, base, description: "Capture runtime behavior read only" });
     const head = await exactCheckout(wt, "runtime-base");
     const signal = await captureFreshFile("runtime-signal", wt.path, got.signal, got.path);
@@ -87,8 +86,8 @@ export default workflow(
     const evidence = { target: got.target, surface: got.surface, driver: got.driver, head, worktree: wt.path, signal, trace, probe };
     if (!proved) return open("The capture, repeated mechanism, contrasting observation or teardown was inconclusive", evidence);
 
-    phase("Attribute");
-    const found = await frame(text, { task, repo, roles: seats, label: "investigate", schema: diagnosis, ask: [
+    niwa.phase("Attribute");
+    const found = await frame(text, { task, repo, roles: seats, key: "investigate", schema: diagnosis, ask: [
       "Map the measured mechanism to the allocating/scheduling source file, symbol and line. Resolve every plausible hypothesis from the observations. Choose Bug fix or Perf issue if the evidence supports a handoff.",
       JSON.stringify({ reduced: trace.reduced, mechanism: probe.tail }),
     ] });
@@ -108,5 +107,5 @@ export default workflow(
       handoff: cause && found.route ? { playbook: found.route, task: `${task}\n${cause} at ${source?.file}:${source?.line}. Capture: ${wt.path}/${got.path}.` } : null,
       checkpoint,
     };
-  },
+  }),
 );

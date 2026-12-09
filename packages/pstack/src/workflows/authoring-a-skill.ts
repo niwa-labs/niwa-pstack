@@ -10,14 +10,13 @@ import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { localArtifact } from "./lib/feature-artifacts.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { scratchFileSchema } from "./lib/prototype-evidence.ts";
-import { api, roles, seatOptions, stepTag } from "./lib/script.ts";
+import { api, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
 import { validateSkill } from "./lib/skill-validation.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/authoring-a-skill.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const framed = z.strictObject({ skill: z.string().min(1).max(500), decisions: z.array(z.string().max(1000)).max(10), validation: z.string().min(1).max(2000) });
 const plan = z.strictObject({
@@ -59,19 +58,19 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async ({ task, repo, worktrees, base }) => {
+  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Frame");
+    niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, schema: framed, ask: ["Name the skill, the decisions that shape its text, and how it is validated: frontmatter, referenced files, links."] });
-    const authoring = await api().ask({
-      ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, visible: [], label: "create-skill", schema: plan,
+    const authoring = await niwa.ask({
+      ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, visible: [], key: "create-skill", schema: plan,
     }, brief(stepTag("authoring-a-skill", "create-skill"), text, task, [
       "Act as the skill-authoring pass. Identify the actual SKILL.md path, its trigger and decisions, structural sources to link, and the shortest usable procedure. Keep the skill's voice local to its scope.",
       "List file references that will be written without Markdown links, including cross-skill targets. Use paths relative to SKILL.md, or paths beginning with skills/ from the project root.",
       "Use structural case commands when the authored instructions have observable triggers, protocol or outputs. For subjective guidance, record why case execution is inapplicable. Frontmatter and local links are validated in either case.",
       JSON.stringify(got),
     ]));
-    phase("Build");
+    niwa.phase("Build");
     const lane = { playbook: text, repo, base, worktrees, roles: seats, task };
     const baseline = await makeWorktree({ repo: repo.local, base, description: "Skill authoring baseline" });
     const artifact = await localArtifact("author-skill", {
@@ -93,5 +92,5 @@ export default workflow(
     }
     const done = await deliverDecision("change", { ...lane, receipts, verification: [`Recheck skill structure and applicable cases at ${authoring.path}.`] }, artifact);
     return { ...done, framed: got, authoring, receipts };
-  },
+  }),
 );

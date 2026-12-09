@@ -9,13 +9,12 @@ import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { deliverBuilt } from "./lib/lane.ts";
 import { artifactName, capture, evidenceSchema, exactCheckout, localAuthor, publishVerified } from "./lib/parity-proof.ts";
-import { roles, stepTag } from "./lib/script.ts";
+import { roles, stepTag, withClient } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/visual-parity.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const detail = z.string().trim().min(1).max(2000);
 const image = z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))[a-zA-Z0-9_./-]+\.png$/);
@@ -99,9 +98,9 @@ export default workflow(
     ],
     phases: [{ title: "Frame" }, { title: "Baseline" }, { title: "Primitives" }, { title: "Components" }],
   },
-  async ({ task, repo, worktrees, base }) => {
+  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Frame");
+    niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, schema: comparison, ask: [
       "Identify the existing unmodified harness and exact command for this surface. Give relative reference and actual PNG paths per state, exact allowed committed paths per component, and all immutable harness and baseline paths. List a blocking shared primitive slice if needed. Block if the reference is missing or inconsistent.",
     ] });
@@ -119,7 +118,7 @@ export default workflow(
       return blocked("Shared and component scopes must be disjoint from each other and the frozen baseline");
     }
     if (all.some((one) => new Set(one.states.map(({ name }) => name)).size !== one.states.length)) return blocked("States need unique names within a component");
-    phase("Baseline");
+    niwa.phase("Baseline");
     const original = await makeWorktree({ repo: repo.local, base, description: "Capture the untouched visual baseline" });
     const originalHead = await exactCheckout(original, "visual-original");
     const captured = await compare("original", original, got.command, all.flatMap((one) => one.states));
@@ -163,7 +162,7 @@ export default workflow(
             `Component ${part.id}, scope ${part.paths.join(", ")}. Preserve harness, source structure and baseline. Commit the minimal pixel correction.`,
             JSON.stringify(runs.at(-1)?.states.map(({ name, count }) => ({ name, count }))),
             nextDirection,
-          ]), { label: `pixels-${round}`, schema: z.strictObject({ summary: detail }) });
+          ]), { key: `pixels-${round}`, schema: z.strictObject({ summary: detail }) });
           summary = answer.summary;
           const key = `${part.id}-${round}`;
           const head = await exactCheckout(wt, `${key}-head`);
@@ -183,7 +182,7 @@ export default workflow(
           const previous = runs.at(-2);
           const unchanged = next.states.every((one, index) => one.actual === previous?.states[index]?.actual);
           if (unchanged || round === got.rounds) {
-            const decision = await frame(text, { task, repo, roles: seats, schema: retry, label: `${key}-retry`, ask: [
+            const decision = await frame(text, { task, repo, roles: seats, schema: retry, key: `${key}-retry`, ask: [
               `Own the next visual decision for ${part.id}. The latest capture still differs from the frozen baseline. Name a remaining scoped correction or block with its specific reason.`,
               JSON.stringify(next.states.map(({ name, count, actual, reference }) => ({ name, count, actual, reference }))),
             ] });
@@ -192,7 +191,7 @@ export default workflow(
           }
         }
       } finally {
-        await author.end();
+        await author.end({ key: `visual-${part.id}-end` });
       }
       await publishVerified(`${part.id}-publish`, wt, last);
       const proof = `${got.surface}, ${got.baseline}: zero pixels across ${part.states.map((one) => one.name).join(", ")}. ${artifactName(runs.at(-1)!.run)}.`;
@@ -205,14 +204,14 @@ export default workflow(
 
     const results: Result[] = [];
     if (got.shared) {
-      phase("Primitives");
+      niwa.phase("Primitives");
       const shared = await migrate(got.shared);
       results.push(shared.report);
       if (shared.report.status !== "verified" && shared.report.status !== "matched") return { status: "unverified" as const, framed, components: results };
       parent = shared.head ?? parent;
       branch = shared.branch ?? branch;
     }
-    phase("Components");
+    niwa.phase("Components");
     const lanes = await map("components", got.components, { key: (one) => one.id }, migrate);
     results.push(...lanes.map((lane, index): Result => lane.ok ? lane.value.report : {
       id: got.components[index]!.id, status: "blocked", reason: lane.error.message, runs: [],
@@ -222,5 +221,5 @@ export default workflow(
         results.every((one) => one.status === "verified" || one.status === "matched") ? "verified" as const : "unverified" as const,
       framed, components: results,
     };
-  },
+  }),
 );

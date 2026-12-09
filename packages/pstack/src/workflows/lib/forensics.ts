@@ -24,7 +24,7 @@ export async function forensics(playbook: PlaybookText, opts: { task: string; re
   const seats = await roles();
   const answer = z.strictObject({ cause: z.string().max(2000).nullable(), hypotheses: forensicsSchema().shape.hypotheses });
   const found = await api().ask(
-    { ...seatOptions(seats.lead), mode: "ask", cwd: opts.repo.local, schema: answer, label: "investigate", visible: HELPER_ACTIONS },
+    { ...seatOptions(seats.lead), mode: "ask", cwd: opts.repo.local, schema: answer, key: "investigate", visible: HELPER_ACTIONS },
     brief(stepTag(playbook.name, "investigate"), playbook, opts.task, [
       "Work read-only. Form the candidate hypotheses and hold each against evidence; mark each confirmed, refuted or open with the evidence.",
       "Answer the cause only when one confirmed hypothesis is it.",

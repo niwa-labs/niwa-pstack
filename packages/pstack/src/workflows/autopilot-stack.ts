@@ -15,13 +15,12 @@ import type { Delivered } from "./lib/lane.ts";
 import { currentPlan } from "./lib/go.ts";
 import { pinPreparedHead } from "./lib/operations-restack.ts";
 import { openNodes } from "./lib/plan.ts";
-import { api, forgeRepo, roles } from "./lib/script.ts";
+import { api, forgeRepo, roles, withClient } from "./lib/script.ts";
 import { restack } from "./lib/trunk.ts";
 import text from "./texts/autopilot-stack.json";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 const author = z.strictObject({ kind: z.literal("session"), harness: z.string(), id: z.string() });
 const stackRow = z.strictObject({
@@ -83,9 +82,9 @@ export default workflow(
       { title: "Restack", detail: "The pull requests above a lower one carried onto its new head" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, restack: moved }) => {
+  async ({ task, repo, worktrees, base, plan: of, restack: moved }, niwa) => withClient(niwa, async () => {
     if (moved !== undefined) {
-      phase("Restack");
+      niwa.phase("Restack");
       const wt = await makeWorktree({ repo: repo.local, base, description: `restack above ${String(moved.lower)}` });
       const target = { host: repo.host, path: repo.path };
       const prepared = await restack("restack", {
@@ -94,7 +93,7 @@ export default workflow(
       });
       const prs = [];
       for (const [index, one] of prepared.entries()) {
-        const { binding } = await api().call("pstack.pr.binding", { repo: target, number: one.pr.number, head: one.before }, { label: `receipt-${index}` }) as {
+        const { binding } = await niwa.call("pstack.pr.binding", { repo: target, number: one.pr.number, head: one.before }, { key: `receipt-${index}` }) as {
           binding?: { author: output<typeof author>; worktree: { branch: string; repo: string } };
         };
         const expected = moved.upper[index]!.author;
@@ -110,14 +109,14 @@ export default workflow(
       return { status: "prepared" as const, worktree: wt.path, prs, blocked: "Publication requires a branch lease and, when the base changes, a conditional forge retarget. No verified head has been published by this run." };
     }
 
-    phase("Build");
+    niwa.phase("Build");
     const seats = await roles();
     const plan = await currentPlan("plan", of);
     const nodes = openNodes(plan);
     const target = forgeRepo(repo);
     const current = async (key: string, delivered: Delivered, base: string) => {
       const params = { repo: target, number: delivered.pr.number };
-      const pr = await api().call("forge.pr.read", params, { label: `${key}-pr` }) as { head: string; branch: string; base: string; autoMerge: boolean; state: string };
+      const pr = await niwa.call("forge.pr.read", params, { key: `${key}-pr` }) as { head: string; branch: string; base: string; autoMerge: boolean; state: string };
       if (pr.state !== "open" || pr.autoMerge || pr.head !== delivered.pr.head || pr.branch !== delivered.built.wt.branch || pr.base !== base) return false;
       const ci = await prHeadPipeline(`${key}-ci`, { repo, number: delivered.pr.number, sha: pr.head });
       return ci?.state === "success";
@@ -183,5 +182,5 @@ export default workflow(
       }
     }
     return { status: rows.every((row) => row.verified) ? "verified" as const : "unverified" as const, nodes: rows };
-  },
+  }),
 );

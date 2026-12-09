@@ -10,14 +10,14 @@ type Progress = Parameters<NonNullable<Delivery["progress"]>>[0];
 export async function recoverPublishedLane(key: string, opts: Delivery, { wt, pr }: Progress): Promise<Delivered | undefined> {
   if (!pr) return;
   const target = { repo: forgeRepo(opts.repo), number: pr.number };
-  const current = async (label: string) => {
-    const read = await api().call("forge.pr.read", target, { label }) as {
+  const current = async (key: string) => {
+    const read = await api().call("forge.pr.read", target, { key }) as {
       head: string; branch: string; base: string; state: string; autoMerge?: boolean;
     };
     return read.state === "open" && !read.autoMerge && read.head === pr.head && read.branch === wt.branch && read.base === opts.base;
   };
   if (!await current(`${key}-pr`)) return;
-  const { binding } = await api().call("pstack.pr.binding", { ...target, head: pr.head }, { label: `${key}-binding` }) as {
+  const { binding } = await api().call("pstack.pr.binding", { ...target, head: pr.head }, { key: `${key}-binding` }) as {
     binding?: { author: Delivered["built"]["author"]; worktree: { id: string; path: string; repo: string; branch: string } };
   };
   if (!binding || binding.worktree.id !== wt.id || binding.worktree.path !== wt.path ||

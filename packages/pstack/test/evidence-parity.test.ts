@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { z } from "zod";
 
-type Turn = { label: string; harness: string; cwd: string; box?: unknown };
-type Answer = object | ((opts: Turn, prompt: string) => object);
+type Turn = { key?: string; label?: string; harness: string; cwd: string; box?: unknown };
+type NormalizedTurn = { label: string; harness: string; cwd: string; box?: unknown };
+type Answer = object | ((opts: NormalizedTurn, prompt: string) => object);
 const globals = globalThis as Record<string, unknown>;
 const roots: string[] = [];
 const saved = new Map<string, unknown>();
@@ -51,24 +52,31 @@ function fixture(answers: Record<string, Answer>, options: { historyUnavailable?
   git(repo, "config", "user.name", "Fixture");
   commit(repo, ".gitignore", ".proof/\n");
   const input = { task: "Improve the local reader", repo: { local: repo, host: "forge.example.invalid", path: "team/product" }, worktrees, base: "main" };
-  const turns: (Turn & { prompt: string })[] = [];
+  const turns: (NormalizedTurn & { prompt: string })[] = [];
   const operations: { name: string; input: any; label?: string }[] = [];
   const published = new Map<string, string>();
   const prs = new Map<number, string>();
   let allocated = 0;
   const answer = (opts: Turn & { schema?: z.ZodType }, prompt: string) => {
-    turns.push({ ...opts, prompt });
-    if (opts.label.endsWith("-publish")) {
+    const label = opts.key ?? opts.label ?? "";
+    const normalized = { ...opts, label };
+    turns.push({ ...normalized, prompt });
+    if (label.endsWith("-publish")) {
       expect(prompt).toContain(git(opts.cwd, "rev-parse", "HEAD"));
       published.set(git(opts.cwd, "branch", "--show-current"), git(opts.cwd, "rev-parse", "HEAD"));
       return opts.schema?.parse({ published: true });
     }
-    const source = answers[opts.label] ?? (opts.label.endsWith("-gates") || opts.label.endsWith("-live") ?
+    const source = answers[label] ?? (label.endsWith("-gates") || label.endsWith("-live") ?
       { outcome: "pass", evidence: "Deterministic fixture" } : undefined);
-    if (!source) throw Error("Unexpected turn " + opts.label);
-    const result = typeof source === "function" ? source(opts, prompt) : source;
+    if (!source) throw Error("Unexpected turn " + label);
+    const result = typeof source === "function" ? source(normalized, prompt) : source;
     return opts.schema ? opts.schema.parse(result) : result;
   };
+  const openSession = async (opts: Turn) => ({
+    address: { kind: "session", harness: opts.harness, id: opts.harness + "-based" },
+    ask: async (prompt: string, next?: { key?: string; label?: string; schema: z.ZodType }) => answer({ ...opts, ...next }, prompt),
+    end: async () => undefined,
+  });
   const api = {
     z, workflow: (definition: unknown, run: unknown) => ({ definition, run }),
     phase: () => undefined, record: () => undefined, now: async () => 0, random: async () => 0.1,
@@ -100,13 +108,10 @@ function fixture(answers: Record<string, Answer>, options: { historyUnavailable?
       Promise.all(jobs.map((run) => run())) :
       Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([key, run]) => [key, await run()]))),
     ask: async (opts: Turn, prompt: string) => answer(opts, prompt),
-    session: async (opts: Turn) => ({
-      address: { kind: "session", harness: opts.harness, id: opts.harness + "-based" },
-      ask: async (prompt: string, next?: { label: string; schema: z.ZodType }) => answer({ ...opts, ...next }, prompt),
-      end: async () => undefined,
-    }),
-    call: async (name: string, args: any, opts?: { label: string }) => {
-      operations.push({ name, input: args, label: opts?.label });
+    session: openSession,
+    sessions: { open: openSession },
+    call: async (name: string, args: any, opts?: { key?: string; label?: string }) => {
+      operations.push({ name, input: args, label: opts?.key ?? opts?.label });
       switch (name) {
         case "pstack.roles": return roles;
         case "pstack.author.options": return { harness: "author", cwd: args.place, box: { only: ["project"] } };
@@ -168,8 +173,8 @@ function fixture(answers: Record<string, Answer>, options: { historyUnavailable?
 }
 
 async function run(registered: unknown, args: unknown) {
-  const script = registered as { definition: { input: z.ZodType; output: z.ZodType }; run: (input: unknown) => Promise<unknown> };
-  return script.definition.output.parse(await script.run(script.definition.input.parse(args))) as any;
+  const script = registered as { definition: { input: z.ZodType; output: z.ZodType }; run: (input: unknown, niwa: unknown) => Promise<unknown> };
+  return script.definition.output.parse(await script.run(script.definition.input.parse(args), globals)) as any;
 }
 
 const repro = 'if grep -qx broken reader; then echo "bad reader"; exit 1; fi; cat reader';
@@ -338,8 +343,8 @@ test("Eval pins variants, blinds a common judge and reads only the two candidate
   };
   const f = fixture({
     frame: { success: "Readable guide", rubric, cases: [{ id: "guide", prompt: organic, opened: ["guide.md", "missing.md"] }] },
-    "work-A": workAnswer,
-    "work-B": workAnswer,
+    "work-A-ask": workAnswer,
+    "work-B-ask": workAnswer,
     "blind-grade": ({ harness }, prompt) => {
       expect(harness).toBe("judge");
       expect(prompt).not.toContain("alpha-runner");
@@ -372,8 +377,8 @@ test("Eval pins variants, blinds a common judge and reads only the two candidate
 
   const incomplete = fixture({
     frame: { success: "Readable guide", rubric, cases: [{ id: "guide", prompt: organic }] },
-    "work-A": { answer: "Guide" },
-    "work-B": { answer: "Guide" },
+    "work-A-ask": { answer: "Guide" },
+    "work-B-ask": { answer: "Guide" },
   }, { historyUnavailable: true });
   expect(await run(workflow, { ...incomplete.input, variants: { baseline: "alpha-runner", current: "beta-runner" } }))
     .toMatchObject({ decision: "incomplete", recommend: null, grades: [] });
@@ -424,7 +429,7 @@ test("Hillclimb isolates competing commits, rejects a faster broken build and ke
   expect(f.operations.filter(({ name }) => name === "forge.checks")).toEqual([{
     name: "forge.checks", input: {
       filter: { "pr.repo.host": f.input.repo.host, "pr.repo.path": f.input.repo.path, "pr.number": 19 },
-      from: 8, timeout: 10_000, label: "climb-wake-3",
+      from: 8, timeout: 10_000, key: "climb-wake-3",
     },
   }]);
 });

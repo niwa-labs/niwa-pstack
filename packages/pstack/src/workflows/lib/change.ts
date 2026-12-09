@@ -14,15 +14,15 @@ import { brief } from "./texts.ts";
 import type { PlaybookText } from "./texts.ts";
 
 /** Ask the lead, read-only in the local clone, to frame the work before anything is built. */
-export async function frame<S extends Z.ZodType>(playbook: PlaybookText, opts: { task: string; repo: Repo; roles: Roles; schema: S; ask: string[]; label?: string }): Promise<Z.output<S>> {
-  const label = opts.label ?? "frame";
+export async function frame<S extends Z.ZodType>(playbook: PlaybookText, opts: { task: string; repo: Repo; roles: Roles; schema: S; ask: string[]; key?: string; label?: string }): Promise<Z.output<S>> {
+  const key = opts.key ?? opts.label ?? "frame";
   return await api().ask({
     ...seatOptions(opts.roles.lead),
     mode: "ask",
     cwd: opts.repo.local,
     schema: opts.schema,
-    label,
-  }, brief(stepTag(playbook.name, label), playbook, opts.task, ["Work read-only: do not change anything.", ...opts.ask]));
+    key,
+  }, brief(stepTag(playbook.name, key), playbook, opts.task, ["Work read-only: do not change anything.", ...opts.ask]));
 }
 
 /** Get separate architectural advice and a lead decision before crossing a boundary. */
@@ -30,12 +30,12 @@ export async function boundaryArchitecture(playbook: PlaybookText, opts: { task:
   const z = zod();
   const detail = z.string().trim().min(1).max(4000);
   const proposal = await api().ask({
-    ...seatOptions(opts.roles.reviewer), mode: "ask", cwd: opts.repo.local, schema: z.strictObject({ shape: detail }), label: "architect",
+    ...seatOptions(opts.roles.reviewer), mode: "ask", cwd: opts.repo.local, schema: z.strictObject({ shape: detail }), key: "architect",
   }, brief(stepTag(playbook.name, "architect"), playbook, opts.task, [
     "Act as the delegated architect. Read the affected subsystem and callers. Compare viable shapes, and propose exact types, ownership, file scope and verification. Preserve the framed objective.",
     ...opts.evidence,
   ]));
-  return frame(playbook, { ...opts, label: "approve-shape", schema: z.discriminatedUnion("kind", [
+  return frame(playbook, { ...opts, key: "approve-shape", schema: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("proceed"), shape: detail }),
     z.strictObject({ kind: z.literal("blocked"), why: detail }),
   ]), ask: [

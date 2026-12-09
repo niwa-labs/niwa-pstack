@@ -13,7 +13,7 @@ export interface Ran {
 
 /** Run a shell command in a worktree. */
 export async function shell(key: string, cwd: string, command: string, timeout = 600_000): Promise<Ran> {
-  const ran = (await api().call("proc.run", { cmd: ["sh", "-c", command], cwd, timeout }, { label: key })) as { exit: number | null; tail: string };
+  const ran = (await api().call("proc.run", { cmd: ["sh", "-c", command], cwd, timeout }, { key })) as { exit: number | null; tail: string };
   return { exit: ran.exit, out: ran.tail };
 }
 

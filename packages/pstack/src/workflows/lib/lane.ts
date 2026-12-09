@@ -54,9 +54,9 @@ export async function build(key: string, opts: LaneOpts & { task: string; extra?
   const wt = await makeWorktree({ repo: opts.repo.local, base: opts.base, description: `${opts.playbook.title}: ${opts.task}`.slice(0, 120) });
   opts.progress?.({ stage: "author", wt });
   const canDelegate = AUTHOR_CAN_DELEGATE.has(opts.playbook.name);
-  const author = await api().session({
+  const author = await api().sessions.open({
     ...await authorOptions(`${key}-author`, wt.path, canDelegate),
-    label: `${key}-author`,
+    key: `${key}-author`,
   });
   const done = await author.ask(
     brief(stepTag(opts.playbook.name, "build"), opts.playbook, opts.task, [
@@ -66,9 +66,9 @@ export async function build(key: string, opts: LaneOpts & { task: string; extra?
       ...(canDelegate ? [`If you use a helper, start it on ${author.address.harness}.`] : []),
       ...(opts.extra ?? []),
     ]),
-    { schema: z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), summary: z.string().min(1).max(4000) }), label: `${key}-build` },
+    { schema: z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), summary: z.string().min(1).max(4000) }), key: `${key}-build` },
   );
-  await author.end();
+  await author.end({ key: `${key}-author-end` });
   const head = await gitOut(`${key}-head`, wt.path, ["rev-parse", "HEAD"]);
   if (head !== done.sha) throw new LaneRefused(`the author answered ${done.sha}, but its worktree is at ${head}`);
   return { wt, author: author.address, sha: head, summary: done.summary };
@@ -86,7 +86,7 @@ export async function openPr(key: string, opts: { repo: Repo; base: string; buil
       description: opts.description,
       ...(opts.draft === undefined ? {} : { draft: opts.draft }),
     },
-    { label: key },
+    { key },
   )) as { pr: { number: number }; head: string };
   if (out.head !== opts.built.sha) {
     throw new LaneRefused(`the forge has ${out.head} at the head of ${opts.built.wt.branch}, not ${opts.built.sha} the author made: a push the lane did not make`);
@@ -94,7 +94,7 @@ export async function openPr(key: string, opts: { repo: Repo; base: string; buil
   const { id, path, branch, repo } = opts.built.wt;
   await api().call("pstack.pr.bind", {
     repo: forgeRepo(opts.repo), number: out.pr.number, head: out.head, author: opts.built.author, worktree: { id, path, branch, repo },
-  }, { label: `${key}-bind` });
+  }, { key: `${key}-bind` });
   return { number: out.pr.number, head: out.head, subject: prSubject(opts.repo, out.pr.number) };
 }
 
@@ -116,9 +116,9 @@ export async function verify(
     if (clean.exit !== 0) throw new LaneRefused("cannot verify with uncommitted tracked changes");
     const checked = await gitOut(`${key}-${name}-checkout`, opts.cwd, ["rev-parse", "HEAD"]);
     if (checked !== opts.sha) throw new LaneRefused(`cannot verify ${opts.sha}: the checkout is at ${checked}`);
-    const verifier = await api().session({
+    const verifier = await api().sessions.open({
       ...seatOptions(opts.roles.verifier),
-      label: `${key}-${name}-start`,
+      key: `${key}-${name}-start`,
       cwd: opts.cwd,
       visible: ["evidence.attest", ...(name === "live" ? opts.liveActions ?? [] : [])],
     });
@@ -134,16 +134,16 @@ export async function verify(
         `Then attest what you found with evidence.attest: subject "${opts.subject}", claim { kind: "verdict", name: "${name}", outcome: "pass" or "fail", sha: "${opts.sha}" }.`,
         "Answer the outcome and the evidence it rests on.",
       ]),
-      { schema: z.strictObject({ outcome: z.enum(["pass", "fail"]), evidence: z.string().min(1).max(4000) }), label: `${key}-${name}` },
+      { schema: z.strictObject({ outcome: z.enum(["pass", "fail"]), evidence: z.string().min(1).max(4000) }), key: `${key}-${name}` },
     );
-    await verifier.end();
+    await verifier.end({ key: `${key}-${name}-end` });
     const checkedAfter = await gitOut(key + "-" + name + "-head-after", opts.cwd, ["rev-parse", "HEAD"]);
     const cleanAfter = await gitRun(key + "-" + name + "-clean-after", opts.cwd, ["diff", "--quiet", "HEAD", "--"]);
     const failure = checkedAfter !== opts.sha || cleanAfter.exit !== 0 ? "Verification changed the checkout"
       : said.outcome === "fail" ? said.evidence
       : name === "live" ? opts.knownLiveFailure : undefined;
     if (failure !== undefined) {
-      await api().call("evidence.attest", { subject: opts.subject, claim: { kind: "verdict", name, outcome: "fail", sha: opts.sha } }, { label: `${key}-${name}-reported-failure` });
+      await api().call("evidence.attest", { subject: opts.subject, claim: { kind: "verdict", name, outcome: "fail", sha: opts.sha } }, { key: `${key}-${name}-reported-failure` });
     }
     const covers = failure === undefined
       ? await verifierCoverage(key + "-" + name, { ...opts, name, verifier: verifier.address })
@@ -161,7 +161,7 @@ async function verifierCoverage(
   const z = zod();
   const result = z.object({ covered: z.boolean(), by: z.array(z.string()), why: z.string().optional() }).parse(await api().call(
     "evidence.covers", { requirement: { kind: "verdict", subject: opts.subject, name: opts.name, sha: opts.sha, notBy: [opts.author] } },
-    { label: key + "-covers" },
+    { key: key + "-covers" },
   ));
   if (!result.covered) return { covered: false, ...(result.why === undefined ? {} : { why: result.why }) };
   const page = z.object({
@@ -170,7 +170,7 @@ async function verifierCoverage(
   });
   let after: number | undefined;
   do {
-    const got = page.parse(await api().call("evidence.list", { subject: opts.subject, ...(after === undefined ? {} : { after }) }, { label: key + "-receipt-" + (after ?? "start") }));
+    const got = page.parse(await api().call("evidence.list", { subject: opts.subject, ...(after === undefined ? {} : { after }) }, { key: key + "-receipt-" + (after ?? "start") }));
     const proof = got.items.find((item) => result.by.includes(item.id));
     if (proof !== undefined) {
       if (proof.author.kind === opts.verifier.kind && proof.author.harness === opts.verifier.harness && proof.author.id === opts.verifier.id) return { covered: true };
@@ -184,7 +184,7 @@ async function verifierCoverage(
 /** The latest head pipeline of this PR, independent of merge-result and train CI. */
 export async function prHeadPipeline(key: string, opts: { repo: Repo; number: number; sha: string }): Promise<Pipeline | undefined> {
   const { items } = await api().call(
-    "forge.pipeline.read", { repo: forgeRepo(opts.repo), sha: opts.sha, kind: "head" }, { label: key },
+    "forge.pipeline.read", { repo: forgeRepo(opts.repo), sha: opts.sha, kind: "head" }, { key },
   ) as { items: Pipeline[] };
   return items.find((one) => one.kind === "head" && one.pr === opts.number && one.sourceSha === opts.sha);
 }
@@ -192,21 +192,21 @@ export async function prHeadPipeline(key: string, opts: { repo: Repo; number: nu
 /** Wait for the pipeline of a pull request's head, and attest it when it is green. */
 export async function headCi(key: string, opts: { repo: Repo; number: number; subject: string; sha: string; deadline?: string }): Promise<{ outcome: "green" | "red" | "timed-out"; pipeline?: number }> {
   const repo = forgeRepo(opts.repo);
-  const until = await api().now({ label: key + "-start" }) + durationMs(opts.deadline ?? "2h");
+  const until = await api().now({ key: key + "-start" }) + durationMs(opts.deadline ?? "2h");
   const query = pipelinesOfPr({ repo, number: opts.number });
   let from: number | undefined;
   for (let round = 1; ; round++) {
     const pipeline = await prHeadPipeline(`${key}-head-read-${round}`, opts);
-    const pr = await api().call("forge.pr.read", { repo, number: opts.number }, { label: `${key}-pr-head-${round}` }) as { head: string };
+    const pr = await api().call("forge.pr.read", { repo, number: opts.number }, { key: `${key}-pr-head-${round}` }) as { head: string };
     if (pr.head !== opts.sha) return { outcome: "timed-out" };
     if (pipeline?.state === "failed" || pipeline?.state === "canceled") return { outcome: "red", pipeline: pipeline.pipeline };
     if (pipeline?.state === "success") {
-      await api().call("evidence.attest", { subject: opts.subject, claim: { kind: "ci", at: "head", sha: opts.sha, pipeline: pipeline.pipeline } }, { label: key + "-attest" });
+      await api().call("evidence.attest", { subject: opts.subject, claim: { kind: "ci", at: "head", sha: opts.sha, pipeline: pipeline.pipeline } }, { key: key + "-attest" });
       return { outcome: "green", pipeline: pipeline.pipeline };
     }
-    const remaining = until - await api().now({ label: `${key}-head-now-${round}` });
+    const remaining = until - await api().now({ key: `${key}-head-now-${round}` });
     if (remaining <= 0) return { outcome: "timed-out" };
-    const waited = await api().wait(query, { ...(from === undefined ? {} : { from }), timeout: Math.min(300_000, remaining), label: `${key}-head-wait-${round}` });
+    const waited = await api().wait(query, { ...(from === undefined ? {} : { from }), timeout: Math.min(300_000, remaining), key: `${key}-head-wait-${round}` });
     if (!("timedOut" in waited)) from = waited.at;
   }
 }

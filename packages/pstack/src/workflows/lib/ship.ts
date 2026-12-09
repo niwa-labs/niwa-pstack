@@ -40,13 +40,13 @@ export async function ship(
 ): Promise<Shipped> {
   const repo = forgeRepo(opts.repo);
   const subject = prSubject(opts.repo, opts.number);
-  const read = (await api().call("forge.pr.read", { repo, number: opts.number }, { label: `${key}-read` })) as LandingRead;
+  const read = (await api().call("forge.pr.read", { repo, number: opts.number }, { key: `${key}-read` })) as LandingRead;
   if (read.state !== "open") return { outcome: "refused", pr: opts.number, missing: [{ name: "pr", why: `the pull request is ${read.state}` }] };
   if (read.base !== opts.trunk) return { outcome: "refused", pr: opts.number, missing: [{ name: "base", why: "retarget and verify against trunk before landing" }] };
   const head = read.head;
   if (opts.expectHead !== undefined && head !== opts.expectHead) return { outcome: "refused", pr: opts.number, missing: [{ name: "pr", why: "head changed after independent gate review" }] };
 
-  const { binding } = await api().call("pstack.pr.binding", { repo, number: opts.number, head }, { label: `${key}-binding` }) as { binding?: { author: SessionAddress } };
+  const { binding } = await api().call("pstack.pr.binding", { repo, number: opts.number, head }, { key: `${key}-binding` }) as { binding?: { author: SessionAddress } };
   if (!binding || (opts.author && (opts.author.harness !== binding.author.harness || opts.author.id !== binding.author.id))) {
     return { outcome: "refused", pr: opts.number, missing: [{ name: "author", why: binding ? "author differs from lane receipt" : "no unambiguous lane receipt for this head" }] };
   }
@@ -62,18 +62,18 @@ export async function ship(
   // CI is what the forge says in this run: the attestations are its receipts, and a claim another caller attested
   // for this head does not stand in for a pipeline the forge reports red.
   const deadline = opts.deadline ?? "2h";
-  const until = (await api().now({ label: `${key}-start` })) + durationMs(deadline);
+  const until = (await api().now({ key: `${key}-start` })) + durationMs(deadline);
   let current: LandingRead;
   for (let round = 0; ; round++) {
-    current = await api().call("forge.pr.read", { repo, number: opts.number, landing: true }, { label: `${key}-landing-${round}` }) as LandingRead;
+    current = await api().call("forge.pr.read", { repo, number: opts.number, landing: true }, { key: `${key}-landing-${round}` }) as LandingRead;
     if (current.state !== "open" || current.head !== head || current.base !== read.base || !current.landing) break;
     const pending = current.landing.pipelines.some(one => one.pr === opts.number && one.sourceSha === head &&
       (one.kind === "head" || (one.kind === "merge-result" && one.targetSha === current.landing?.targetSha)) &&
       !["success", "failed", "canceled", "skipped"].includes(one.state));
     if (!pending) break;
-    const remaining = until - await api().now({ label: `${key}-now-${round}` });
+    const remaining = until - await api().now({ key: `${key}-now-${round}` });
     if (remaining <= 0) break;
-    await api().sleep(Math.min(30_000, remaining), { label: `${key}-poll-${round}` });
+    await api().sleep(Math.min(30_000, remaining), { key: `${key}-poll-${round}` });
   }
   if (current.state !== "open" || current.head !== head || current.base !== read.base || !current.landing) {
     return { outcome: "refused", pr: opts.number, missing: [{ name: "pr", why: "pull request moved or current target is unknown" }] };
@@ -85,13 +85,13 @@ export async function ship(
   const headGreen = headCi?.state === "success";
   const mergeGreen = selected?.state === "success" && selected.targetSha === targetSha && selected.mergeSha !== undefined;
   if (headGreen) {
-    await api().call("evidence.attest", { subject, claim: { kind: "ci", at: "head", sha: head, pipeline: headCi.pipeline } }, { label: `${key}-attest-head` });
+    await api().call("evidence.attest", { subject, claim: { kind: "ci", at: "head", sha: head, pipeline: headCi.pipeline } }, { key: `${key}-attest-head` });
   }
   if (mergeGreen) {
     await api().call(
       "evidence.attest",
       { subject, claim: { kind: "ci", at: "merge-result", sourceSha: head, targetSha: selected.targetSha, mergeSha: selected.mergeSha, pipeline: selected.pipeline, pipelineKind: selected.kind } },
-      { label: `${key}-attest-merge-result` },
+      { key: `${key}-attest-merge-result` },
     );
   }
 
@@ -102,7 +102,7 @@ export async function ship(
     if (!mergeGreen) found.push({ name: "merge-result", covered: false, why: selected?.targetSha !== targetSha ? "no pipeline for the current target" : selected.state });
     for (const one of required) {
       if ((one.name === "head-ci" && !headGreen) || (one.name === "merge-result" && !mergeGreen)) continue;
-      const covers = (await api().call("evidence.covers", { requirement: one.requirement }, { label: `${prefix}-covers-${one.name}` })) as { covered: boolean; why?: string };
+      const covers = (await api().call("evidence.covers", { requirement: one.requirement }, { key: `${prefix}-covers-${one.name}` })) as { covered: boolean; why?: string };
       found.push({ name: one.name, covered: covers.covered, ...(covers.why === undefined ? {} : { why: covers.why }) });
     }
     return decide(found);
@@ -118,12 +118,12 @@ export async function ship(
       `Have you reviewed the live interaction and approved landing ${subject} at ${head} into ${read.base} at ${targetSha}?`,
       `Plan ${plan.of}, revision ${plan.rev}.`,
       ...interactions.map(({ id, text }) => `${id}\n${text}`),
-    ].join("\n\n"), { label: `${key}-interaction-${plan.rev}-${head}-${targetSha}` });
+    ].join("\n\n"), { key: `${key}-interaction-${plan.rev}-${head}-${targetSha}` });
     if (!approved) {
       return { outcome: "refused", pr: opts.number, missing: [{ name: "interaction-review", why: "the operator has not approved the live interaction" }] };
     }
     // While the operator reviewed, the forge could select a new pipeline even for the same commits.
-    const fresh = await api().call("forge.pr.read", { repo, number: opts.number, landing: true }, { label: `${key}-after-interaction` }) as LandingRead;
+    const fresh = await api().call("forge.pr.read", { repo, number: opts.number, landing: true }, { key: `${key}-after-interaction` }) as LandingRead;
     const pair = fresh.landing?.pipelines.filter((one) => one.pr === opts.number && one.sourceSha === head);
     const freshHead = pair?.find((one) => one.kind === "head");
     const freshMerge = pair?.find((one) => one.kind === "merge-result" && one.targetSha === targetSha);
@@ -142,7 +142,7 @@ export async function ship(
   const landed = await land(`${key}-land`, { pr: { repo, number: opts.number }, expectHead: head, expectTarget: targetSha, method: opts.method ?? "merge" });
   if (landed.outcome !== "merged") return { outcome: "refused", pr: opts.number, trunk: trunk.kind, missing: [{ name: "land", why: `${landed.outcome}: ${landed.why}` }] };
   // Merged is what the forge says once it is read back, not what the merge call answered.
-  const after = (await api().call("forge.pr.read", { repo, number: opts.number }, { label: `${key}-read-back` })) as { state: string };
+  const after = (await api().call("forge.pr.read", { repo, number: opts.number }, { key: `${key}-read-back` })) as { state: string };
   if (after.state !== "merged") return { outcome: "refused", pr: opts.number, trunk: trunk.kind, missing: [{ name: "land", why: `the pull request reads ${after.state} after the merge` }] };
   return { outcome: "merged", pr: opts.number, sha: landed.sha, trunk: trunk.kind };
 }

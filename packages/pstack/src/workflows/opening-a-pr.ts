@@ -6,11 +6,10 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { playbookInput } from "./lib/inputs.ts";
 import { prBriefing } from "./lib/pr-briefing.ts";
-import { api, forgeRepo, roles } from "./lib/script.ts";
+import { forgeRepo, roles, withClient } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
-declare function phase(title: string): void;
 
 export default workflow(
   {
@@ -27,9 +26,9 @@ export default workflow(
       { title: "Open", detail: "Ready for review, not a draft" },
     ],
   },
-  async ({ task, repo, base, branch, number }) => {
+  async ({ task, repo, base, branch, number }, niwa) => withClient(niwa, async () => {
     const seats = await roles();
-    phase("Write");
+    niwa.phase("Write");
     const wt = await makeWorktree({ repo: repo.local, base: branch, description: `Read ${branch} against ${base}` });
     let briefing;
     try {
@@ -37,20 +36,20 @@ export default workflow(
     } finally {
       await removeWorktree(wt, true);
     }
-    phase("Open");
+    niwa.phase("Open");
     const { title, body } = briefing;
     if (number !== undefined) {
-      const current = await api().call("forge.pr.read", { repo: forgeRepo(repo), number }, { label: "before-open" }) as {
+      const current = await niwa.call("forge.pr.read", { repo: forgeRepo(repo), number }, { key: "before-open" }) as {
         head: string; branch: string; base: string;
       };
       if (current.head !== wt.baseSha || current.branch !== branch || current.base !== base) {
         throw new Error("The existing PR no longer matches the briefed head, branch and base");
       }
     }
-    const opened = (await api().call("forge.pr.ensure", { repo: forgeRepo(repo), ...(number === undefined ? {} : { number }), branch, base, title, description: body, draft: false }, { label: "open" })) as { pr: { number: number }; head: string };
+    const opened = (await niwa.call("forge.pr.ensure", { repo: forgeRepo(repo), ...(number === undefined ? {} : { number }), branch, base, title, description: body, draft: false }, { key: "open" })) as { pr: { number: number }; head: string };
     if (opened.head !== wt.baseSha || (number !== undefined && opened.pr.number !== number)) {
       throw new Error("The forge returned a different PR or head from the briefing");
     }
     return { status: "opened" as const, pr: opened.pr.number, head: opened.head, title, body };
-  },
+  }),
 );
