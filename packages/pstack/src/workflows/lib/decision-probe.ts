@@ -9,6 +9,6 @@ export function commandSchema() {
 export async function decisionProbe(key: string, cwd: string, cmd: readonly string[]) {
   const { exit, tail, truncated } = await api().call("proc.run", {
     cmd: [...cmd], cwd, timeout: 60_000,
-  }, { key }) as { exit: number | null; tail: string; truncated: boolean };
-  return { cmd: [...cmd], exit, output: tail, truncated };
+  }, { key }) as { exit: number | null; tail: string; truncated?: boolean };
+  return { cmd: [...cmd], exit, output: tail, truncated: truncated === true };
 }

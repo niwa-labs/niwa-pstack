@@ -94,13 +94,15 @@ export function pstackPlugin(options: PstackOptions): Plugin {
     const benny = options.benny;
     if (benny === undefined) {
       // The suite starts Benny's automations, so its grant holds the port actions they call, and a grant can only name
-      // actions that exist. Without Benny no provider serves them: these answer that, and no more.
+      // actions that exist. Without Benny no provider serves them: these answer that, and no more, and stay internal so
+      // they stay out of MCP, default niwa.describe, and workflow.guide.
       for (const ref of PORT_ACTIONS) {
         api.action(
           action(ref as ActionRef<unknown, unknown, unknown>, {
             recovery: "repeat",
             effect: "read",
             world: "niwa",
+            internal: true,
             run: () => {
               throw new Error(`${ref.name}: Benny is not enabled on this host, so no plugin serves his ports`);
             },
@@ -151,5 +153,5 @@ export function pstackPlugin(options: PstackOptions): Plugin {
         },
       }),
     );
-  });
+  }, { summary: "PR bindings, workflow roles, and upstream sync" });
 }

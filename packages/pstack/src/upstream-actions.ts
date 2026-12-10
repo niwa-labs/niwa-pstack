@@ -9,10 +9,11 @@
 import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { action } from "@niwa-labs/core";
+import { action, decodeCursor, encodeCursor, hashCursorFilter, ValidationError } from "@niwa-labs/core";
 import type { Action } from "@niwa-labs/core";
 import { Git, openMap, recordMap, summaryOf, unreadable, writeAssembled } from "@niwa-labs/upstream-map";
 import type { ToolContext } from "@niwa-labs/upstream-map";
+import { z } from "zod";
 
 import { worktreePlace, worktreesOf } from "./author.ts";
 import { refreshUpstream, upstreamMapConfig } from "./upstream.ts";
@@ -28,6 +29,9 @@ import type { UpstreamSummary } from "./upstream-records.ts";
 
 /** Where the full report of a measurement is written, in the worktree. */
 export const REPORT_FILE = ".upstream-map-report.json";
+
+const DEFAULT_STATE_LIMIT = 20;
+const StateCursorKey = z.strictObject({ index: z.number().int().nonnegative() });
 
 /** A path that stays inside `place`: the real path of the worktree, and the path resolved from it. */
 function inside(place: string, path: string, what: string): string {
@@ -127,8 +131,43 @@ export function upstreamActions(home: () => string): Action<any, any>[] {
         const git = new Git(place);
         const head = git.out(["rev-parse", "HEAD"]).trim();
         const paths = input.paths.map((one) => relative(place, inside(place, one, "the path")));
-        const changed = input.base === undefined ? [] : git.out(["diff", "--name-only", `${input.base}...${head}`, ...(paths.length > 0 ? ["--", ...paths] : [])]).split("\n").filter((line) => line !== "");
-        return { head, changed };
+        const allChanged = (
+          input.base === undefined
+            ? []
+            : git.out(["diff", "--name-only", `${input.base}...${head}`, ...(paths.length > 0 ? ["--", ...paths] : [])]).split("\n").filter((line) => line !== "")
+        )
+          .filter((line) => input.prefix === undefined || line.startsWith(input.prefix))
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+        const filterHash = hashCursorFilter({ place, base: input.base ?? null, paths, prefix: input.prefix ?? null });
+        const limit = input.limit ?? DEFAULT_STATE_LIMIT;
+        let startIndex = 0;
+        if (input.cursor !== undefined) {
+          const decoded = decodeCursor(input.cursor, {
+            action: "pstack.upstream.state",
+            filterHash,
+            keySchema: StateCursorKey,
+          });
+          if (decoded.snapshot !== head || decoded.key.index > allChanged.length) {
+            throw new ValidationError(
+              'the cursor is not valid for "pstack.upstream.state": pass nextCursor from the previous page with the same filters',
+            );
+          }
+          startIndex = decoded.key.index;
+        }
+        const slice = allChanged.slice(startIndex, startIndex + limit + 1);
+        const hasMore = slice.length > limit;
+        const changed = hasMore ? slice.slice(0, limit) : slice;
+        const nextCursor = hasMore
+          ? encodeCursor({ a: "pstack.upstream.state", f: filterHash, s: head, k: { index: startIndex + changed.length } })
+          : undefined;
+
+        return {
+          head,
+          changed,
+          totalChanged: allChanged.length,
+          ...(nextCursor === undefined ? {} : { nextCursor, hasMore: true as const }),
+        };
       },
     }),
   ];

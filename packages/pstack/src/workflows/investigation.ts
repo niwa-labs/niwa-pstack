@@ -57,6 +57,21 @@ export default workflow(
       "Compare tradeoffs for decision requests, use clear technical prose and report uncertainties. If the question leads to a change, return a recommendation to route to Bug fix or Feature for the owner.",
     ]));
     const { history, ...traced } = found;
+    const readAllComments = async (params: { repo: { host: string; path: string }; number: number }, key: string) => {
+      const items: unknown[] = [];
+      let cursor: string | undefined;
+      for (let page = 1; ; page += 1) {
+        const res = await niwa.call(
+          "forge.comment.read",
+          { ...params, includeSystem: false, unresolvedOnly: false, detail: "full", limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+          { key: page === 1 ? key : `${key}-p${String(page)}` },
+        ) as { items: unknown[]; nextCursor?: string };
+        items.push(...res.items);
+        cursor = res.nextCursor;
+        if (cursor === undefined) break;
+      }
+      return { items };
+    };
     const record = [];
     for (const [index, { sha, pr }] of (history ?? []).entries()) {
       const entry: import("zod").z.output<typeof historicalRecord> = { sha, ...(pr === undefined ? {} : { pr }) };
@@ -69,14 +84,14 @@ export default workflow(
           const tips = [review.head, review.mergeSha].filter((tip): tip is string => tip !== undefined);
           if (tips.includes(sha)) {
             entry.review = JSON.stringify(review);
-            entry.discussion = JSON.stringify(await niwa.call("forge.comment.read", params, { key: "why-discussion-" + index }));
+            entry.discussion = JSON.stringify(await readAllComments(params, "why-discussion-" + index));
           } else {
             // A commit anywhere in a topic branch's ancestry is insufficient to attribute that branch's discussion.
             const range = await gitOut("why-topic-" + index, repo.local,
               ["rev-list", `origin/${(review as { base?: string }).base ?? base}..${review.head}`, "--"]);
             if (range.split("\n").includes(sha)) {
               entry.review = JSON.stringify(review);
-              entry.discussion = JSON.stringify(await niwa.call("forge.comment.read", params, { key: "why-discussion-" + index }));
+              entry.discussion = JSON.stringify(await readAllComments(params, "why-discussion-" + index));
             } else entry.missing = "The PR head, merge commit and available topic history do not establish this association.";
           }
         }

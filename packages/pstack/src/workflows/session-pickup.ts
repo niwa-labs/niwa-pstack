@@ -88,8 +88,19 @@ export default workflow(
     };
     if (!await sameTarget("continue-pr")) return refused("The requested PR head, base, open state or queue state changed.");
     if (plan && (await currentPlan("continue-plan", plan.of)).rev !== plan.rev) return refused("The plan revision changed while picking up the trail.");
-    const { items } = await niwa.call("workflow.list", {}, { key: "continue-workflows" }) as { items: Array<{ id: string; builtin?: { plugin: string; name: string } }> };
-    const babysit = items.find(item => item.builtin?.plugin === "pstack" && item.builtin.name === "babysit");
+    let babysit: { id: string; builtin?: { plugin: string; name: string } } | undefined;
+    let wfCursor: string | undefined;
+    for (let page = 1; ; page += 1) {
+      const listed = await niwa.call(
+        "workflow.list",
+        { plugin: "pstack", limit: 100, ...(wfCursor === undefined ? {} : { cursor: wfCursor }) },
+        { key: page === 1 ? "continue-workflows" : `continue-workflows-${String(page)}` },
+      ) as { items: Array<{ id: string; builtin?: { plugin: string; name: string } }>; nextCursor?: string };
+      babysit = listed.items.find(item => item.builtin?.plugin === "pstack" && item.builtin.name === "babysit");
+      if (babysit !== undefined) break;
+      wfCursor = listed.nextCursor;
+      if (wfCursor === undefined) break;
+    }
     if (babysit === undefined) return refused("The Pstack Babysit workflow is unavailable.");
     const checkpoint = { repo: project, target: check, pickup: result.pickup,
       ...(plan === undefined ? {} : { plan: { of: plan.of, rev: plan.rev } }) };

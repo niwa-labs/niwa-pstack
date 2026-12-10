@@ -159,19 +159,44 @@ async function verifierCoverage(
   opts: { subject: string; name: VerdictName; sha: string; author: SessionAddress; verifier: SessionAddress },
 ): Promise<{ covered: boolean; why?: string }> {
   const z = zod();
-  const result = z.object({ covered: z.boolean(), by: z.array(z.string()), why: z.string().optional() }).parse(await api().call(
-    "evidence.covers", { requirement: { kind: "verdict", subject: opts.subject, name: opts.name, sha: opts.sha, notBy: [opts.author] } },
-    { key: key + "-covers" },
-  ));
-  if (!result.covered) return { covered: false, ...(result.why === undefined ? {} : { why: result.why }) };
+  const coverPage = z.object({
+    covered: z.boolean(),
+    by: z.array(z.string()).optional(),
+    nextCursor: z.string().min(1).optional(),
+    why: z.string().optional(),
+  });
+  const requirement = { kind: "verdict", subject: opts.subject, name: opts.name, sha: opts.sha, notBy: [opts.author] };
+  const by: string[] = [];
+  let coverCursor: string | undefined;
+  let covered = false;
+  let why: string | undefined;
+  for (let p = 1; ; p += 1) {
+    const res = coverPage.parse(await api().call(
+      "evidence.covers",
+      { requirement, includeBy: true, limit: 100, ...(coverCursor === undefined ? {} : { cursor: coverCursor }) },
+      { key: p === 1 ? `${key}-covers` : `${key}-covers-${String(p)}` },
+    ));
+    if (p === 1) {
+      covered = res.covered;
+      why = res.why;
+    }
+    if (!covered) return { covered: false, ...(why === undefined ? {} : { why }) };
+    if (res.by !== undefined) by.push(...res.by);
+    coverCursor = res.nextCursor;
+    if (coverCursor === undefined) break;
+  }
   const page = z.object({
     items: z.array(z.object({ id: z.string(), author: z.object({ kind: z.string(), harness: z.string().optional(), id: z.string().optional() }) })),
     next: z.number().optional(),
   });
   let after: number | undefined;
   do {
-    const got = page.parse(await api().call("evidence.list", { subject: opts.subject, ...(after === undefined ? {} : { after }) }, { key: key + "-receipt-" + (after ?? "start") }));
-    const proof = got.items.find((item) => result.by.includes(item.id));
+    const got = page.parse(await api().call(
+      "evidence.list",
+      { subject: opts.subject, order: "asc", ...(after === undefined ? {} : { after }) },
+      { key: key + "-receipt-" + (after ?? "start") },
+    ));
+    const proof = got.items.find((item) => by.includes(item.id));
     if (proof !== undefined) {
       if (proof.author.kind === opts.verifier.kind && proof.author.harness === opts.verifier.harness && proof.author.id === opts.verifier.id) return { covered: true };
       break;
@@ -183,10 +208,21 @@ async function verifierCoverage(
 
 /** The latest head pipeline of this PR, independent of merge-result and train CI. */
 export async function prHeadPipeline(key: string, opts: { repo: Repo; number: number; sha: string }): Promise<Pipeline | undefined> {
-  const { items } = await api().call(
-    "forge.pipeline.read", { repo: forgeRepo(opts.repo), sha: opts.sha, kind: "head" }, { key },
-  ) as { items: Pipeline[] };
-  return items.find((one) => one.kind === "head" && one.pr === opts.number && one.sourceSha === opts.sha);
+  const repo = forgeRepo(opts.repo);
+  let cursor: string | undefined;
+  for (let page = 1; ; page += 1) {
+    const read = await api().call(
+      "forge.pipeline.read",
+      { repo, sha: opts.sha, kind: "head", limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+      { key: page === 1 ? key : `${key}-p${String(page)}` },
+    ) as { repo?: Pipeline["repo"]; items: Array<Omit<Pipeline, "repo"> & { repo?: Pipeline["repo"] }>; nextCursor?: string };
+    const found = read.items.find((one) => one.kind === "head" && one.pr === opts.number && one.sourceSha === opts.sha);
+    if (found !== undefined) {
+      return { ...found, repo: found.repo ?? read.repo ?? { ...repo, id: "" } } as Pipeline;
+    }
+    cursor = read.nextCursor;
+    if (cursor === undefined) return undefined;
+  }
 }
 
 /** Wait for the pipeline of a pull request's head, and attest it when it is green. */

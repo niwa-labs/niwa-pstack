@@ -10,7 +10,19 @@ export async function discoverPickup(repo: Repo, sampleHistory = true) {
   const trail: string[] = [];
   const verified: string[] = [];
   const target = forgeRepo(repo);
-  const { items: trees } = await api().call("git.worktree.list", {}, { key: "pickup-worktrees" }) as { items: Worktree[] };
+
+  const trees: Worktree[] = [];
+  let wtCursor: string | undefined;
+  for (let page = 1; ; page += 1) {
+    const listed = await api().call(
+      "git.worktree.list",
+      { repo: repo.local, limit: 100, ...(wtCursor === undefined ? {} : { cursor: wtCursor }) },
+      { key: page === 1 ? "pickup-worktrees" : `pickup-worktrees-${String(page)}` },
+    ) as { items: Worktree[]; nextCursor?: string };
+    trees.push(...listed.items);
+    wtCursor = listed.nextCursor;
+    if (wtCursor === undefined) break;
+  }
   const local = trees.filter(tree => tree.state === "ok" && tree.repo === repo.local &&
     (tree.remote === undefined || (tree.remote.host === repo.host && tree.remote.path === repo.path)));
   const paths = new Set([repo.local, ...local.map(tree => tree.path)]);
@@ -21,12 +33,12 @@ export async function discoverPickup(repo: Repo, sampleHistory = true) {
   const sample = sampleHistory ? [...new Set([repo.local, ...local.slice(0, 20).map(tree => tree.path)])] : [];
   for (const [index, cwd] of sample.entries()) {
     const listed = await api().call("history.list", { cwd, limit: 5 }, { key: `pickup-history-${index}` }) as {
-      sessions: Listing[]; more: boolean; unreadable: unknown[];
+      sessions: Listing[]; hasMore?: true; unreadable?: unknown[];
     };
     for (const listing of listed.sessions) {
       if (listing.cwd === cwd) sessions.set(JSON.stringify([listing.session.harness, listing.session.native]), listing);
     }
-    if (listed.more || listed.unreadable.length) trail.push(`History discovery was incomplete for ${cwd}.`);
+    if (listed.hasMore === true || (listed.unreadable?.length ?? 0) > 0) trail.push(`History discovery was incomplete for ${cwd}.`);
   }
   const recent = [...sessions.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   for (const [index, { session }] of recent.slice(0, 3).entries()) {
@@ -38,11 +50,12 @@ export async function discoverPickup(repo: Repo, sampleHistory = true) {
   }
   if (recent.length > 3) trail.push("Only the three most recent transcripts were sampled.");
 
-  const { items } = await api().call("forge.pr.list", { repo: target }, { key: "pickup-prs" }) as {
+  const prPage = await api().call("forge.pr.list", { repo: target, allStates: true, limit: 10 }, { key: "pickup-prs" }) as {
     items: Array<{ pr: { repo: { host: string; path: string }; number: number } }>;
+    hasMore?: true;
   };
-  const prs = items.filter(({ pr }) => pr.repo.host === repo.host && pr.repo.path === repo.path);
-  if (prs.length > 10) trail.push("Only the first ten observed pull requests were refreshed.");
+  const prs = prPage.items.filter(({ pr }) => pr.repo.host === repo.host && pr.repo.path === repo.path);
+  if (prPage.hasMore === true || prs.length > 10) trail.push("Only the first ten observed pull requests were refreshed.");
   for (const { pr: { number } } of prs.slice(0, 10)) {
     const subject = prSubject(repo, number);
     const params = { repo: target, number };
@@ -61,8 +74,10 @@ export async function discoverPickup(repo: Repo, sampleHistory = true) {
       for (const name of VERDICTS) {
         const cover = await api().call("evidence.covers", {
           requirement: { kind: "verdict", subject, name, sha: pr.head, notBy: [binding.author] },
-        }, { key: `pickup-cover-${number}-${name}` }) as { covered: boolean; by: string[] };
-        if (cover.covered && cover.by.length > 0) receipts.push(`${name} attested (${cover.by.join(", ")})`);
+          includeBy: true,
+        }, { key: `pickup-cover-${number}-${name}` }) as { covered: boolean; by?: string[] };
+        const by = cover.by ?? [];
+        if (cover.covered && by.length > 0) receipts.push(`${name} attested (${by.join(", ")})`);
       }
     }
     if (checks.state === "green" && checks.pipeline !== undefined) receipts.push(`forge head CI green (pipeline ${checks.pipeline})`);
@@ -81,11 +96,26 @@ export async function readPickupTrail(
   paths: ReadonlySet<string>,
 ) {
   if (cwd !== repo.local && !paths.has(cwd)) return { ok: false, reason: "The requested transcript directory is outside the registered project." } as const;
-  const { sessions, more, unreadable } = await api().call("history.list", { cwd, harness, limit: 200 }, { key: "selected-history" }) as {
-    sessions: Listing[]; more: boolean; unreadable: unknown[];
-  };
-  const match = sessions.find(listing => listing.cwd === cwd && listing.session.harness === harness && listing.session.native === native);
-  if (!match) return { ok: false, reason: more || unreadable.length
+  let match: Listing | undefined;
+  let hasMore = false;
+  let unreadableCount = 0;
+  let cursor: string | undefined;
+  for (let page = 1; page <= 10; page += 1) {
+    const listed = await api().call(
+      "history.list",
+      { cwd, harness, limit: 200, ...(cursor === undefined ? {} : { cursor }) },
+      { key: page === 1 ? "selected-history" : `selected-history-${String(page)}` },
+    ) as {
+      sessions: Listing[]; hasMore?: true; nextCursor?: string; unreadable?: unknown[];
+    };
+    unreadableCount += listed.unreadable?.length ?? 0;
+    match = listed.sessions.find(listing => listing.cwd === cwd && listing.session.harness === harness && listing.session.native === native);
+    if (match !== undefined) break;
+    cursor = listed.nextCursor;
+    hasMore = listed.hasMore === true || cursor !== undefined;
+    if (cursor === undefined) break;
+  }
+  if (!match) return { ok: false, reason: hasMore || unreadableCount > 0
     ? "The selected session was not found in the available project history." : "The selected session is not listed for this project directory." } as const;
   const { session } = match;
   const recent = await api().call("history.read", { session, window: { limit: 12 } }, { key: "selected-transcript-tail" }) as {

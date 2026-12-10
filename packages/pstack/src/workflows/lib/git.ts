@@ -14,8 +14,8 @@ export interface GitRan {
 
 /** Run git in a checkout. */
 export async function gitRun(key: string, cwd: string, args: readonly string[]): Promise<GitRan> {
-  const ran = (await api().call("proc.run", { cmd: ["git", ...args], cwd, timeout: 60_000 }, { key })) as { exit: number | null; tail: string; truncated: boolean };
-  return { exit: ran.exit, out: ran.tail, truncated: ran.truncated };
+  const ran = (await api().call("proc.run", { cmd: ["git", ...args], cwd, timeout: 60_000, tailBytes: 32_768 }, { key })) as { exit: number | null; tail: string; truncated?: boolean };
+  return { exit: ran.exit, out: ran.tail, truncated: ran.truncated === true };
 }
 
 /** Run git in a checkout and answer its output, trimmed; a command that fails throws. */

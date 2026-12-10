@@ -254,7 +254,13 @@ test("research fails before planning on an invalid report, and grants stay scope
           code: "Denied",
           denied: { grant: expect.any(String), missing: `call:${report}@${made.worktrees}` },
         });
-      await expect(limited.call(report as never, { repo: made.repo, markdown: "in scope" } as never))
+      const defaultSaved = await limited.call(report as never, { repo: made.repo, markdown: "in scope" } as never) as {
+        artifact: { digest: string; size: number; type: string };
+        markdown?: string;
+      };
+      expect(defaultSaved.artifact.type).toBe("text/markdown");
+      expect(defaultSaved.markdown).toBeUndefined();
+      await expect(limited.call(report as never, { repo: made.repo, markdown: "in scope", includeMarkdown: true } as never))
         .resolves.toMatchObject({ markdown: "in scope" });
       await expect(limited.call("workflow.start" as never, input as never)).rejects.toMatchObject({
         code: "UsesRefused",

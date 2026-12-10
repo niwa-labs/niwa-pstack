@@ -61,7 +61,7 @@ function runtime(actions: Record<string, Handler> = {}, answers: Record<string, 
       if (name === "git.worktree.create") return tree;
       if (name === "git.worktree.list") return { items: [] };
       if (name === "forge.pr.list") return { items: [] };
-      if (name === "history.list") return { sessions: [], more: false, unreadable: [] };
+      if (name === "history.list") return { sessions: [] };
       if (name === "forge.pr.read") return pr;
       if (name === "proc.run") return { exit: 0, tail: "", truncated: false };
       throw new Error(`Unexpected ${name} (${label})`);
@@ -291,7 +291,7 @@ test("Pickup reads the named recent and earlier trail only from its registered p
   const session = { harness: transcript.harness, native: transcript.native };
   const { calls, turns } = runtime({
     "git.worktree.list": () => ({ items: [{ ...tree, state: "ok", remote: project }] }),
-    "history.list": () => ({ sessions: [{ session, cwd: tree.path }], unreadable: [], more: false }),
+    "history.list": () => ({ sessions: [{ session, cwd: tree.path }] }),
     "history.read": (_, label) => label.endsWith("-tail")
       ? { coverage: "complete", records: ["recent stop"], page: { hasEarlier: true } }
       : { coverage: "complete", digest: "earlier decision" },

@@ -29,9 +29,21 @@ export const output = z.discriminatedUnion("status", [
 export async function run({ repo, worktrees, base }: Z.output<typeof input>, niwa: ScriptClient) {
   return withClient(niwa, async () => {
     niwa.phase("Find");
-    const { entries } = (await niwa.call("workflow.builtin.trial", {}, { key: "pin" })) as {
-      entries: Array<{ name: string; workflow: string; version: string; candidate?: true }>;
-    };
+    const entries: Array<{ name: string; workflow: string; version: string; candidate?: true }> = [];
+    let trialCursor: string | undefined;
+    for (let page = 1; ; page += 1) {
+      const got = (await niwa.call(
+        "workflow.builtin.trial",
+        { limit: 100, ...(trialCursor === undefined ? {} : { cursor: trialCursor }) },
+        { key: page === 1 ? "pin" : `pin-${String(page)}` },
+      )) as {
+        entries: Array<{ name: string; workflow: string; version: string; candidate?: true }>;
+        nextCursor?: string;
+      };
+      entries.push(...got.entries);
+      trialCursor = got.nextCursor;
+      if (trialCursor === undefined) break;
+    }
     const all = new Map(entries.map((entry) => [entry.name, entry]));
     const candidates = entries.filter((entry) => entry.candidate === true);
     if (candidates.length === 0) return { status: "nothing" as const, why: "no built-in of pstack has a candidate version" };

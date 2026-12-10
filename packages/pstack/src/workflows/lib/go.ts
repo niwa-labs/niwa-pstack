@@ -33,12 +33,26 @@ export async function askGo(key: string, opts: { plan: PlanRevision; nodes: read
 export interface PlanView {
   of: string;
   rev: number;
+  goal?: string;
   items: Array<{ id: string; text: string; state: string; note?: string }>;
 }
 
-/** The plan's current revision. */
+/** The plan's current revision, pinning `rev` from the first page and collecting all item pages. */
 export async function currentPlan(key: string, of: string): Promise<PlanView> {
-  return (await api().call("plan.get", { of }, { key })) as PlanView;
+  const first = (await api().call("plan.get", { of, limit: 100 }, { key })) as PlanView & { nextCursor?: string };
+  const items = [...first.items];
+  let cursor = first.nextCursor;
+  for (let page = 2; cursor !== undefined; page += 1) {
+    const next = (await api().call("plan.get", { of, rev: first.rev, limit: 100, cursor }, { key: `${key}-page-${String(page)}` })) as PlanView & { nextCursor?: string };
+    items.push(...next.items);
+    cursor = next.nextCursor;
+  }
+  return {
+    of: first.of,
+    rev: first.rev,
+    ...(first.goal === undefined ? {} : { goal: first.goal }),
+    items,
+  };
 }
 
 /** Whether the go of each node covers the plan's current revision for this change: per node, covered or why not. */
@@ -54,7 +68,7 @@ export async function goFound(key: string, opts: { plan: PlanView; nodes: readon
     let after: number | undefined;
     do {
       const page = await api().call("evidence.list",
-        { subject: goSubject(revision, node), ...(after === undefined ? {} : { after }) },
+        { subject: goSubject(revision, node), order: "asc", ...(after === undefined ? {} : { after }) },
         { key: `${key}-${node}-${after ?? "start"}` },
       ) as { items: Listed[]; next?: number };
       items.push(...page.items);

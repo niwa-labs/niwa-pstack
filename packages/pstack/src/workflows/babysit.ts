@@ -100,11 +100,24 @@ export default workflow(
     }
 
     niwa.phase("Threads");
-    const readComments = async (key: string) => (await niwa.call("forge.comment.read", pr, { key })) as {
-      items: Array<{ comment: number; discussion: string; author: string; body: string; resolvable: boolean; resolved: boolean; system: boolean }>;
+    type CommentItem = { comment: number; discussion: string; author: string; body?: string; resolvable?: boolean; resolved?: boolean; system?: boolean };
+    const readComments = async (key: string): Promise<{ items: CommentItem[] }> => {
+      const items: CommentItem[] = [];
+      let cursor: string | undefined;
+      for (let page = 1; ; page += 1) {
+        const res = (await niwa.call(
+          "forge.comment.read",
+          { ...pr, unresolvedOnly: true, detail: "full", limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+          { key: page === 1 ? key : `${key}-p${String(page)}` },
+        )) as { items: CommentItem[]; nextCursor?: string };
+        items.push(...res.items);
+        cursor = res.nextCursor;
+        if (cursor === undefined) break;
+      }
+      return { items };
     };
     const comments = await readComments("comments");
-    const open = comments.items.filter((one) => one.resolvable && !one.resolved && !one.system);
+    const open = comments.items.filter((one) => one.resolvable === true && one.resolved !== true && one.system !== true);
     const discussions = new Set(open.map((one) => one.discussion));
     let threads: Array<{ discussion: string; verdict: string; why: string }> = [];
     if (open.length > 0) {
@@ -147,8 +160,8 @@ export default workflow(
         if (!sameFrontier(read, afterDecision, head)) return blocked("PR moved during the owner decision", afterDecision.head);
       }
       const signature = (items: typeof open, discussion: string) => JSON.stringify(items.filter(one =>
-        one.discussion === discussion && one.resolvable && !one.resolved && !one.system
-      ).map(({ comment, author, body }) => JSON.stringify([comment, author, body])).sort());
+        one.discussion === discussion && one.resolvable === true && one.resolved !== true && one.system !== true
+      ).map(({ comment, author, body }) => JSON.stringify([comment, author, body ?? ""])).sort());
       const matches = async (id: string, stage: string, replyId?: number) => {
         const comments = (await readComments(`${stage}-comments-${id}`)).items;
         if (signature(replyId === undefined ? comments : comments.filter(one => one.comment !== replyId), id) !== signature(open, id)) return false;
@@ -208,7 +221,18 @@ export default workflow(
       for (let round = 1; ; round++) {
         const current = await readPr(`${key}-frontier-${round}`);
         if (!sameFrontier(read, current, sha)) return { outcome: "moved" as const };
-        const { items } = await niwa.call("forge.pipeline.read", { repo: target, sha, kind: "head" }, { key: `${key}-read-${round}` }) as { items: Pipeline[] };
+        const items: Pipeline[] = [];
+        let cursor: string | undefined;
+        for (let page = 1; ; page += 1) {
+          const got = await niwa.call(
+            "forge.pipeline.read",
+            { repo: target, sha, kind: "head", limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+            { key: page === 1 ? `${key}-read-${round}` : `${key}-read-${round}-p${String(page)}` },
+          ) as { items: Pipeline[]; nextCursor?: string };
+          items.push(...got.items);
+          cursor = got.nextCursor;
+          if (cursor === undefined) break;
+        }
         const latest = items.filter(one => one.pr === number && one.sourceSha === sha).sort((a, b) => b.pipeline - a.pipeline)[0];
         if (latest?.state === "success") return { outcome: "green" as const, pipeline: latest.pipeline };
         if (latest?.state === "failed" || latest?.state === "canceled") return { outcome: "red" as const, pipeline: latest.pipeline };
@@ -285,7 +309,7 @@ export default workflow(
     if (finalTrunk.kind === "conflict" || finalTrunk.kind === "both-touched" || finalTrunk.kind === "dependency") {
       return { status: "blocked" as const, mode, conflict: { kind: finalTrunk.kind, files: finalTrunk.files, rebase: latest.branch }, threads, ci: ci.outcome, head, why: "Base drift appeared while waiting. The branch owner needs to reconcile it." };
     }
-    const remaining = (await readComments("readiness-threads")).items.filter(one => one.resolvable && !one.resolved && !one.system);
+    const remaining = (await readComments("readiness-threads")).items.filter(one => one.resolvable === true && one.resolved !== true && one.system !== true);
     const final = await readPr("readiness-confirm");
     const ready = ci.outcome === "green" && sameFrontier(read, final, head) && remaining.length === 0;
     const newFindings = remaining.some(one => !open.some(prior => prior.discussion === one.discussion && prior.body === one.body));

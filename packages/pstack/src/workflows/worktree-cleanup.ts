@@ -42,7 +42,18 @@ export default workflow(
     const requested = manual.safeParse(input);
     if (requested.success) {
       const { repo, prune } = requested.data;
-      const { items } = await niwa.call("git.worktree.list", {}, { key: "inventory" }) as { items: Tree[] };
+      const items: Tree[] = [];
+      let wtCursor: string | undefined;
+      for (let page = 1; ; page += 1) {
+        const listed = await niwa.call(
+          "git.worktree.list",
+          { repo: repo.local, limit: 100, ...(wtCursor === undefined ? {} : { cursor: wtCursor }) },
+          { key: page === 1 ? "inventory" : `inventory-${String(page)}` },
+        ) as { items: Tree[]; nextCursor?: string };
+        items.push(...listed.items);
+        wtCursor = listed.nextCursor;
+        if (wtCursor === undefined) break;
+      }
       const trees = items.filter(tree => tree.repo === repo.local && tree.remote?.host === repo.host && tree.remote.path === repo.path);
       const inventory = trees.map(tree => z.json().parse(tree));
       const result = { removed: [] as string[], kept: [] as Array<{ id: string; why: string }>, inventory };

@@ -79,7 +79,7 @@ test("a first install shows the entry and the playbooks as candidates and runs n
     await expect(made.host.call("workflow.start" as never, { id: all[name]?.id, args: {} } as never)).rejects.toThrow("candidate");
   }
   expect((await versionsOf(made, all["suite"]?.id ?? "")).map((one) => one.candidate)).toEqual([undefined]);
-  expect((await made.host.call("workflow.installation.list" as never, {} as never)) as { items: unknown[] }).toEqual({ items: [] });
+  expect(((await made.host.call("workflow.installation.list" as never, {} as never)) as { items: unknown[] }).items).toEqual([]);
 
   // A merge on the forge starts no cleanup before a version of it was accepted.
   await merge(made, 99, 1);

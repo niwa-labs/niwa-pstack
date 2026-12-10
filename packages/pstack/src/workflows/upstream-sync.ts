@@ -176,7 +176,21 @@ export default workflow(
       summary = await measure("measure-texts");
       if (summary.problems > 0 || summary.textProblems > 0) status = "unfinished";
     }
-    const state = (await niwa.call("pstack.upstream.state", { place: wt.path, base, paths: [`${pkg}/src`] }, { key: "state" })) as { head: string; changed: string[] };
-    return { status, upstream: taken, worktree: wt.path, branch: wt.branch, head: state.head, summary, rounds: log, decisions, changed: state.changed };
+    const changed: string[] = [];
+    let stateHead: string | undefined;
+    let stateCursor: string | undefined;
+    for (let page = 1; ; page += 1) {
+      const part = (await niwa.call(
+        "pstack.upstream.state",
+        { place: wt.path, base, paths: [`${pkg}/src`], limit: 200, ...(stateCursor === undefined ? {} : { cursor: stateCursor }) },
+        { key: page === 1 ? "state" : `state-${String(page)}` },
+      )) as { head: string; changed: string[]; nextCursor?: string };
+      if (stateHead === undefined) stateHead = part.head;
+      else if (part.head !== stateHead) throw new Error(`Worktree HEAD changed while reading changed paths: ${stateHead} -> ${part.head}`);
+      changed.push(...part.changed);
+      stateCursor = part.nextCursor;
+      if (stateCursor === undefined) break;
+    }
+    return { status, upstream: taken, worktree: wt.path, branch: wt.branch, head: stateHead ?? await headOf("state-head"), summary, rounds: log, decisions, changed };
   }),
 );

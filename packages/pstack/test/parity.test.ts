@@ -665,7 +665,7 @@ test("a pickup renders only this repository's attested data and its explicit han
       return { sessions: [
         { session: { harness: "lead", native: "same project" }, cwd: "/trees/local" },
         { session: { harness: "lead", native: "different project" }, cwd: "/trees/private" },
-      ], more: false, unreadable: [] };
+      ] };
     },
     "history.read": ({ session }: { session: { native: string } }) => {
       read.push(session.native);
@@ -690,7 +690,7 @@ test("pickup drops all receipts when a PR changes during the evidence read", asy
   let reads = 0;
   runtime({ resume: { where: "The PR moved", verified: ["old receipt"], next: "Check the new head" } }, {
     "git.worktree.list": { items: [] },
-    "history.list": { sessions: [], more: false, unreadable: [] },
+    "history.list": { sessions: [] },
     "forge.pr.list": { items: [{ pr: { repo: fixture.repo, number: 7 } }] },
     "forge.pr.read": () => ({ state: "open", head: reads++ === 0 ? sha : "b".repeat(40), base: "main" }),
     "pstack.pr.binding": { binding: { author: { kind: "session", harness: "author", id: "original" } } },

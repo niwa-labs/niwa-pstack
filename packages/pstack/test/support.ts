@@ -207,7 +207,7 @@ function fakeSessions(harnesses: Harnesses): Binding {
       recovery: "repeat",
       effect: "read",
       world: "niwa",
-      run: () => ({ items: [] }),
+      run: () => ({ items: [], total: 0 }),
     }));
     api.action(
       action("session.start", {
@@ -452,14 +452,15 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
     plugin("history", (api) => {
       api.action(action("history.list", {
         description: "List fixture sessions scoped to a checkout.",
-        input: z.object({ cwd: z.string().optional(), limit: z.number().optional() }),
+        input: z.object({ cwd: z.string().optional(), harness: z.string().optional(), limit: z.number().optional(), cursor: z.string().optional() }),
         output: z.object({
           sessions: z.array(z.object({ session: z.object({ harness: z.string(), native: z.string() }), cwd: z.string().optional() })),
-          more: z.boolean(),
-          unreadable: z.array(z.object({ harness: z.string(), reason: z.string() })),
+          hasMore: z.literal(true).optional(),
+          nextCursor: z.string().optional(),
+          unreadable: z.array(z.object({ harness: z.string(), reason: z.string() })).optional(),
         }),
         recovery: "repeat", effect: "read", world: "niwa",
-        run: () => ({ sessions: [], more: false, unreadable: [] }),
+        run: () => ({ sessions: [] }),
       }));
       api.action(action(historyRead, {
         recovery: "repeat", effect: "read", world: "niwa",
@@ -542,7 +543,9 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
 
 /** pstack's built-ins as the host lists them, by name. */
 export async function builtins(host: Host): Promise<Record<string, { id: string; version: string }>> {
-  const listed = (await host.call("workflow.list" as never, {} as never)) as { items: Array<{ id: string; version: string; builtin?: { plugin: string; name: string } }> };
+  const listed = (await host.call("workflow.list" as never, { plugin: "pstack", limit: 100 } as never)) as {
+    items: Array<{ id: string; version: string; builtin?: { plugin: string; name: string } }>;
+  };
   return Object.fromEntries(listed.items.filter((one) => one.builtin?.plugin === "pstack").map((one) => [one.builtin?.name ?? "", { id: one.id, version: one.version }]));
 }
 

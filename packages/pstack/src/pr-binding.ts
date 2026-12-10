@@ -7,23 +7,26 @@ import { z } from "zod";
 import { SessionAddress } from "./records.ts";
 
 const Key = z.strictObject({
-  repo: z.strictObject({ host: z.string().min(1), path: z.string().min(1) }),
-  number: z.number().int().positive(),
-  head: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+  repo: z.strictObject({ host: z.string().min(1), path: z.string().min(1) }).describe("Forge repository ({ host, path })"),
+  number: z.number().int().positive().describe("Pull request number"),
+  head: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).describe("Pull request head commit SHA"),
 });
-const Provenance = Key.extend({
-  author: SessionAddress,
-  worktree: z.strictObject({ id: z.string().min(1), path: z.string().min(1), branch: z.string().min(1), repo: z.string().min(1) }),
+const Provenance = z.strictObject({
+  repo: z.strictObject({ host: z.string().min(1), path: z.string().min(1) }).describe("Forge repository ({ host, path })"),
+  number: z.number().int().positive().describe("Pull request number"),
+  head: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).describe("Commit SHA produced by the author lane"),
+  author: SessionAddress.describe('Author session address ({ kind: "session", harness, id })'),
+  worktree: z.strictObject({ id: z.string().min(1), path: z.string().min(1), branch: z.string().min(1), repo: z.string().min(1) }).describe("Author worktree metadata ({ id, path, branch, repo })"),
 });
 const Bound = record("pstack.pr.bound", Provenance.extend({ run: z.string().min(1) }), { providerOnly: "pstack" });
 export const pstackPrBind = actionRef("pstack.pr.bind", {
-  description: "Record the author and worktree a built-in authoring lane used to make this pull request head.",
+  description: "Record the author session and worktree that produced a specific pull request head commit.",
   input: Provenance,
   output: z.strictObject({ id: z.string() }),
 });
 const lookup = actionRef("pstack.pr.binding", {
-  description: "Read the unambiguous authoring receipt for this exact repository, pull request and head.",
-  input: Key.extend({ before: z.number().int().positive().optional() }),
+  description: "Look up the unambiguous trusted author session and worktree binding for a pull request head commit.",
+  input: Key.extend({ before: z.number().int().positive().optional().describe("Only consider bindings strictly before this journal seq") }),
   output: z.strictObject({ binding: Bound.schema.optional() }),
 });
 

@@ -9,8 +9,19 @@ type Outcome = { status: "done"; result: unknown } | { status: "failed"; error: 
 
 /** Run the host-selected version of a built-in as a child. The journal read and cursor cover a child that already ended. */
 export async function runBuiltin(key: string, name: string, args: unknown): Promise<unknown> {
-  const listed = (await api().call("workflow.list", {}, { key: `${key}-list` })) as { items: Array<{ id: string; builtin?: { plugin: string; name: string } }> };
-  const builtin = listed.items.find((item) => item.builtin?.plugin === "pstack" && item.builtin.name === name);
+  let builtin: { id: string; builtin?: { plugin: string; name: string } } | undefined;
+  let cursor: string | undefined;
+  for (let page = 1; ; page += 1) {
+    const listed = (await api().call(
+      "workflow.list",
+      { plugin: "pstack", limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+      { key: page === 1 ? `${key}-list` : `${key}-list-${String(page)}` },
+    )) as { items: Array<{ id: string; builtin?: { plugin: string; name: string } }>; nextCursor?: string };
+    builtin = listed.items.find((item) => item.builtin?.plugin === "pstack" && item.builtin.name === name);
+    if (builtin !== undefined) break;
+    cursor = listed.nextCursor;
+    if (cursor === undefined) break;
+  }
   if (builtin === undefined) throw new Error(`pstack has no built-in "${name}"`);
   const { run } = (await api().call("workflow.start", { id: builtin.id, args }, { key: `${key}-start` })) as { run: string };
   const read = await api().read.records({ types: ["workflow.run.finished"], filter: { run } }, { key: `${key}-ended` });
