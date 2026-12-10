@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { ValidationError } from "@niwa-labs/core";
 import type { Action, ActionContext } from "@niwa-labs/core";
+import { plan } from "@niwa-labs/plan";
+import type { ScriptClient } from "@niwa-labs/script";
 import { createNiwa, plugin, tempDir } from "@niwa-labs/testing";
 
 import { codeResearch, pstackPlugin } from "../src/index.ts";
@@ -19,6 +21,8 @@ import {
 } from "../src/ports.ts";
 import { registerResearch } from "../src/research-actions.ts";
 import { upstreamActions } from "../src/upstream-actions.ts";
+import { currentPlan } from "../src/workflows/lib/go.ts";
+import { withClient } from "../src/workflows/lib/script.ts";
 import { commitFiles, git } from "./mapping-support.ts";
 import { ROLES, pstackHost } from "./support.ts";
 
@@ -167,9 +171,71 @@ describe("pstack compact contracts", () => {
     expect(bennyControlBringUp.input.safeParse({ revision: "abc", worktree: "/w", artifacts: "/a", section: "markers", limit: 20 }).success).toBe(true);
     expect(bennyControlCleanup.input.safeParse({ session: "s", section: "stopped", limit: 20 }).success).toBe(true);
 
-    expect(bennyControlDrive.input.safeParse({ session: "s", step: "click", offsetBytes: 0, maxBytes: 4096 }).success).toBe(true);
+    expect(bennyControlDrive.input.safeParse({ session: "s", step: "click", receipt: "rcpt-1", offsetBytes: 0, maxBytes: 4096 }).success).toBe(true);
     expect(bennyControlDrive.input.safeParse({ session: "s", step: "click", maxBytes: 32_769 }).success).toBe(false);
-    expect(bennyControlInspect.input.safeParse({ session: "s", query: "tree", offsetBytes: 100, maxBytes: 32_768 }).success).toBe(true);
+    expect(bennyControlDrive.output.safeParse({ observed: "ok", receipt: "rcpt-1", offsetBytes: 0, totalBytes: 2 }).success).toBe(true);
+    expect(bennyControlInspect.input.safeParse({ session: "s", query: "tree", receipt: "rcpt-2", offsetBytes: 100, maxBytes: 32_768 }).success).toBe(true);
     expect(bennyControlInspect.input.safeParse({ session: "s", query: "tree", maxBytes: 0 }).success).toBe(false);
+    expect(bennyControlInspect.output.safeParse({ state: "tree", receipt: "rcpt-2", offsetBytes: 0, totalBytes: 4 }).success).toBe(true);
+  });
+
+  test("currentPlan requests detail: full on every page so long item text (INTERACTION_REVIEW) and notes are never truncated", async () => {
+    const home = await tempDir("pstack-current-plan-full");
+    const host = createNiwa({ home });
+    host.use(plan());
+    await host.serve();
+    try {
+      const longText1 = `${"Implement auth migration step with full backwards compatibility checks. ".repeat(5)}INTERACTION_REVIEW`;
+      const longNote1 = `${"Requires careful staging verification across tenants before promotion. ".repeat(5)}after item-001`;
+      const longText2 = `${"Finalize second-page rollout verification and smoke suite execution. ".repeat(5)}INTERACTION_REVIEW`;
+      const longNote2 = `${"Wait for first wave metrics and canary approval before enabling. ".repeat(5)}after item-099`;
+      expect(longText1.length).toBeGreaterThan(300);
+      expect(longNote1.length).toBeGreaterThan(300);
+      expect(longText2.length).toBeGreaterThan(300);
+      expect(longNote2.length).toBeGreaterThan(300);
+
+      const items = Array.from({ length: 105 }, (_, idx) => {
+        const id = `item-${String(idx + 1).padStart(3, "0")}`;
+        if (idx === 1) return { id, text: longText1, state: "planned" as const, note: longNote1 };
+        if (idx === 102) return { id, text: longText2, state: "planned" as const, note: longNote2 };
+        return { id, text: `Step ${String(idx + 1)}`, state: "planned" as const };
+      });
+      await host.call("plan.set" as never, { of: "epic-long", goal: "Ship safely", items } as never);
+
+      // Without detail: "full", plan.get truncates long text/note at 240 chars.
+      const summaryPage = (await host.call("plan.get" as never, { of: "epic-long", limit: 10 } as never)) as {
+        items: Array<{ id: string; text: string; note?: string; textTruncated?: true; noteTruncated?: true }>;
+      };
+      const summaryItem = summaryPage.items.find((i) => i.id === "item-002")!;
+      expect(summaryItem.textTruncated).toBe(true);
+      expect(summaryItem.text).not.toContain("INTERACTION_REVIEW");
+      expect(summaryItem.noteTruncated).toBe(true);
+      expect(summaryItem.note).not.toContain("after item-001");
+
+      // currentPlan() passes detail: "full" on both page 1 and page 2 and preserves full text & note.
+      const seenCalls: Array<{ name: string; input: unknown }> = [];
+      const fakeClient = {
+        call: async (name: string, input: unknown) => {
+          seenCalls.push({ name, input });
+          return await host.call(name as never, input as never);
+        },
+      } as unknown as ScriptClient;
+
+      const loaded = await withClient(fakeClient, () => currentPlan("test-plan", "epic-long"));
+      expect(loaded.items).toHaveLength(105);
+      expect(seenCalls).toHaveLength(2);
+      expect(seenCalls.every((c) => c.name === "plan.get" && (c.input as { detail?: string }).detail === "full")).toBe(true);
+
+      const page1Item = loaded.items.find((i) => i.id === "item-002")!;
+      expect(page1Item.text).toBe(longText1);
+      expect(page1Item.note).toBe(longNote1);
+
+      const page2Item = loaded.items.find((i) => i.id === "item-103")!;
+      expect(page2Item.text).toBe(longText2);
+      expect(page2Item.note).toBe(longNote2);
+    } finally {
+      await host.close();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -162,11 +162,13 @@ export const bennyControlDrive = actionRef("benny.control.drive", {
     step: text.describe("User interaction to perform (click, type, key, navigate)"),
     feature: text.optional().describe("Optional mapped feature context"),
     state: text.optional().describe("Optional safe fixture state to reach"),
+    receipt: text.optional().describe("Optional stored step receipt id to disambiguate byte-offset re-reads from a fresh step"),
     offsetBytes: z.number().int().nonnegative().optional().describe("UTF-8 byte offset on stored step output"),
     maxBytes: z.number().int().min(1).max(32_768).optional().describe("Max observed output bytes (default 4096, max 32768)"),
   }),
   output: z.strictObject({
     observed: z.string(),
+    receipt: text.optional(),
     offsetBytes: z.number().int().nonnegative().optional(),
     nextOffsetBytes: z.number().int().nonnegative().optional(),
     totalBytes: z.number().int().nonnegative().optional(),
@@ -179,11 +181,13 @@ export const bennyControlInspect = actionRef("benny.control.inspect", {
   input: z.strictObject({
     session: text.describe("Control session id from benny.control.bring-up"),
     query: text.describe("Read-only inspection target or selector"),
+    receipt: text.optional().describe("Optional pinned inspection receipt id to disambiguate byte-offset re-reads from a fresh snapshot"),
     offsetBytes: z.number().int().nonnegative().optional().describe("UTF-8 byte offset on pinned inspection snapshot"),
     maxBytes: z.number().int().min(1).max(32_768).optional().describe("Max state bytes returned (default 4096, max 32768)"),
   }),
   output: z.strictObject({
     state: z.string(),
+    receipt: text.optional(),
     offsetBytes: z.number().int().nonnegative().optional(),
     nextOffsetBytes: z.number().int().nonnegative().optional(),
     totalBytes: z.number().int().nonnegative().optional(),

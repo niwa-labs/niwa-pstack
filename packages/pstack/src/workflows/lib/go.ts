@@ -39,11 +39,11 @@ export interface PlanView {
 
 /** The plan's current revision, pinning `rev` from the first page and collecting all item pages. */
 export async function currentPlan(key: string, of: string): Promise<PlanView> {
-  const first = (await api().call("plan.get", { of, limit: 100 }, { key })) as PlanView & { nextCursor?: string };
+  const first = (await api().call("plan.get", { of, detail: "full", limit: 100 }, { key })) as PlanView & { nextCursor?: string };
   const items = [...first.items];
   let cursor = first.nextCursor;
   for (let page = 2; cursor !== undefined; page += 1) {
-    const next = (await api().call("plan.get", { of, rev: first.rev, limit: 100, cursor }, { key: `${key}-page-${String(page)}` })) as PlanView & { nextCursor?: string };
+    const next = (await api().call("plan.get", { of, rev: first.rev, detail: "full", limit: 100, cursor }, { key: `${key}-page-${String(page)}` })) as PlanView & { nextCursor?: string };
     items.push(...next.items);
     cursor = next.nextCursor;
   }
