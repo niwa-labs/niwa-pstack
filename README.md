@@ -22,6 +22,9 @@ Benny is an optional agent that triages incoming reports, reproduces
 confirmed bugs and can open a draft pull request. Enable him with plugins
 that implement your issue tracker, report channel and product-control ports.
 
+Version 0.4.0 is the current release. The [changelog](CHANGELOG.md) lists every
+version from the first.
+
 ## Add pstack to a source host
 
 Use the [Niwa source setup](https://github.com/niwa-labs/niwa#run-it-from-source)
