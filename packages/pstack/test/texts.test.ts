@@ -65,9 +65,11 @@ test("every text is imported by a script", () => {
 
 test("no text names a file of upstream's that its session is not given", () => {
   const dead = /(?:\.\.\/)?(?:references|playbooks|scripts)\/[\w./<>-]+|`[\w./-]+\.(?:md|sh)`|\]\([^)]*\.md\)/;
+  const targetRepoOrOutputFiles = new Set(["`AGENTS.md`", "`CLAUDE.md`", "`report.md`"]);
   for (const { file, value } of texts) {
-    const found = dead.exec(value.text)?.[0];
-    expect({ file, found: found?.startsWith("/tmp") ? undefined : found }).toEqual({ file, found: undefined });
+    const matches = [...value.text.matchAll(new RegExp(dead.source, "g"))].map((m) => m[0]);
+    const found = matches.find((match) => !match.startsWith("/tmp") && !targetRepoOrOutputFiles.has(match));
+    expect({ file, found }).toEqual({ file, found: undefined });
   }
 });
 

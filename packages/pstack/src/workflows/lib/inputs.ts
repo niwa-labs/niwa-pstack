@@ -45,3 +45,47 @@ export function evalVariants() {
     harness: name, vendor: name.optional(), model: name.optional(), effort: name.optional(), ref: name.optional(),
   })]));
 }
+
+/** Experiment controls shared by direct and routed Eval entry points. */
+export function evalControlsSchema() {
+  const z = zod();
+  return z.strictObject({
+    variants: evalVariants(),
+    control: evalId().optional().describe("Unmodified control arm key from variants for paired comparison"),
+    trials: z.number().int().min(1).max(10).optional().describe("Independent trials per (variant, case) cell (default 1; use >= 2 when variance could flip the verdict)"),
+    pairwiseSwap: z.boolean().optional().describe("Swap A/B presentation order across two judging passes and treat order flips as ties"),
+    promoteThreshold: z.number().min(0).max(1).optional().describe("Preregistered minimum mean margin over control required to recommend promote"),
+    includeBlindedPairs: z.boolean().optional().describe("Include anonymized baseline-vs-variant output pairs in the final report"),
+  });
+}
+
+/** Optional grounding files shared by direct and routed Reframe entry points. */
+export function reframeFieldsSchema() {
+  const z = zod();
+  return z.strictObject({
+    files: z.array(z.string().min(1)).max(20).optional().describe("Repository-relative files to ground the reframing in"),
+  });
+}
+
+/** Scope and execution mode shared by direct and routed No-prose entry points. */
+export function noProseFieldsSchema() {
+  const z = zod();
+  return z.strictObject({
+    scope: z.array(z.string().min(1)).max(30).optional().describe("Repository-relative directories or files to audit (defaults to repo root)"),
+    mode: z.enum(["audit", "enforce", "ablate"]).optional().describe("audit (default, read-only), enforce (encode checks and prune dead prose in a PR lane), or ablate (also evaluate survivors with 3-arm blinded ablation)"),
+    pruneRule: z.string().min(1).max(1000).optional().describe("Pre-registered ablation prune rule for surviving prose"),
+  });
+}
+
+/** Mode and target inputs shared by direct and routed Statechart entry points. */
+export function statechartFieldsSchema() {
+  const z = zod();
+  return z.strictObject({
+    mode: z.enum(["auto", "tla", "lean"]).optional().describe("Check a TLA+ model, compile a Lean 4 proof, or auto-detect from file (default auto)"),
+    file: z.string().min(1).optional().describe("Repository-relative .tla spec or .lean proof file"),
+    theorem: z.string().min(1).optional().describe("Target Lean 4 theorem name or unique dotted suffix"),
+    tactics: z.boolean().optional().describe("Show raw Lean tactic lines inside proof-tree boxes (Lean 4 only)"),
+    config: z.string().min(1).optional().describe("TLC config file path (TLA+ only)"),
+    view: z.string().min(1).optional().describe("Plain-English view module path"),
+  });
+}

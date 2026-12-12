@@ -261,6 +261,30 @@ export const SCENARIOS: readonly Scenario[] = [
     check: answered("decided", (value) => ((value["variants"] ?? []).length >= 2 ? null : "fewer than two variants were built")),
   },
   {
+    builtin: "reframe",
+    name: "disambiguates a vague description and returns expert vocabulary",
+    args: (f) => playbook(f, "The billing config saves some fields immediately and others only on submit."),
+    check: answered("reframed", (value) => (
+      Array.isArray(value["terms"]) && value["terms"].length >= 8 && typeof value["rewrittenDescription"] === "string"
+        ? null
+        : "reframe did not return 8-12 expert terms and a rewritten description"
+    )),
+  },
+  {
+    builtin: "no-prose",
+    name: "audits agent-facing markdown and classifies claims",
+    args: (f) => ({ ...playbook(f, "Audit agent-facing docs in the fixture."), mode: "audit" }),
+    check: answered("audited", (value) => (Array.isArray(value["files"]) ? null : "no-prose did not return an inventory")),
+  },
+  {
+    builtin: "statechart",
+    name: "checks a TLA+ model and draws a Mermaid statechart",
+    args: (f) => ({ ...playbook(f, "Draw the billing checkout states and invariants."), mode: "tla" }),
+    check: answered("checked", (value) => (
+      value["mode"] === "tla" && typeof value["charts"]?.statechart === "string" ? null : "statechart did not emit a Mermaid diagram"
+    )),
+  },
+  {
     builtin: "eval",
     name: "grades two variants blind",
     args: async (f) => {

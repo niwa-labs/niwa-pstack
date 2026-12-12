@@ -57,8 +57,10 @@ export default workflow(
       "box.read@{repo.local}",
     ],
     phases: [
-      { title: "Route", detail: "The lead picks the playbook" },
-      { title: "Run", detail: "The playbook runs as a child of the entry" },
+      { title: "Reframe", detail: "Optional vocabulary reframing for vague requests" },
+      { title: "Route", detail: "The lead picks the playbook and validates its inputs" },
+      { title: "Confirm", detail: "Optional owner confirmation before launching the playbook" },
+      { title: "Run", detail: "The selected playbook runs as a child of the entry" },
     ],
   },
   run,

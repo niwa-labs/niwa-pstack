@@ -344,6 +344,8 @@ export interface PstackHostOptions {
   readonly gated?: boolean;
   /** Hooks run before matching pstack actions execute, for fault/denial injection in tests. */
   readonly beforeAction?: Readonly<Record<string, () => void | Promise<void>>>;
+  /** Optional transcript tool-call records returned by fixture history.read for a session. */
+  readonly transcriptRecords?: (session: { harness: string; native: string }) => NonNullable<z.output<typeof historyRead.output>["records"]>;
 }
 
 /**
@@ -467,7 +469,8 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
         run: ({ session }) => {
           try {
             harnesses.lookup(`${session.harness} ${session.native}`);
-            return { records: [], coverage: { status: "empty" as const } };
+            const records = options.transcriptRecords?.(session) ?? [];
+            return { records, coverage: { status: "empty" as const } };
           } catch {
             return { records: [], coverage: { status: "unavailable" as const, reason: "Unknown fixture session" } };
           }
@@ -723,7 +726,76 @@ export function defaultAnswers(made: PstackHost): Answers {
       const rows = JSON.parse(prompt.split("\n\n").at(-1)!) as Array<{ label: string }>;
       return { grades: rows.map(({ label }) => ({ label, scores: { right: 1, short: 1, plain: 1 }, rationale: "Matches the fixture README" })) };
     },
-    "eval:synthesis": () => ({ recommendation: null, rationale: "Both answers match the fixture README" }),
+    "eval:synthesis": () => ({ recommendation: null, action: "inconclusive", rationale: "Both answers match the fixture README" }),
+    "reframe:disambiguate": () => ({
+      ambiguous: true,
+      candidateProblems: [
+        { term: "split persistence semantics", problem: "Immediate autosave mixed with form-level submit", distinguishingSign: "Some inputs persist on blur while others wait for submit." },
+        { term: "optimistic concurrency conflict", problem: "Concurrent updates overwrite stale form state", distinguishingSign: "Two tabs or background refreshes clobber edits." },
+      ],
+      picked: { term: "split persistence semantics", why: "The description specifically names immediate save vs submit-only fields." },
+    }),
+    "reframe:vocabulary": () => ({
+      terms: Array.from({ length: 8 }, (_, idx) => ({
+        term: `term-${String(idx + 1)}`,
+        meaning: `Plain meaning for domain concept ${String(idx + 1)}.`,
+        mapsTo: "Mixed immediate and submit persistence behavior",
+        citation: { name: `Reference ${String(idx + 1)}`, url: `https://example.org/ref-${String(idx + 1)}`, verified: true as const },
+        unlocksPrompt: `Ask the agent to enforce term-${String(idx + 1)} explicitly.`,
+      })),
+      neighboringFields: [
+        { field: "database transactions", carriesOver: "Explicit commit boundaries and dirty-state tracking", breaksAt: "Browser forms have long human think time", borrowedTerms: ["unit of work", "dirty read"] },
+        { field: "version control staging", carriesOver: "Explicit working tree vs staged commit", breaksAt: "Settings forms rarely expose multi-file diffs", borrowedTerms: ["staging area", "atomic commit"] },
+      ],
+      blindSpots: ["Unsaved-change navigation guards", "Partial failure rollback on submit"],
+      rewrittenDescription: "Unify the settings form under a single unit-of-work commit boundary with dirty tracking and unsaved-change guards.",
+      recommendedPlaybook: "feature",
+    }),
+    "no-prose:inventory": () => ({
+      files: [{
+        path: "README.md",
+        bytesBefore: 21,
+        claims: [{ claim: "The billing service.", classification: "irreducible-judgment", action: "keep-guardrail" }],
+      }],
+      totalBytesBefore: 21,
+      survivingProseCount: 1,
+      earlyStop: true,
+      earlyStopReason: "Single short file with only concise irreducible context.",
+      summary: "Audited 1 file (21 bytes); zero mechanically enforceable prose bloat found.",
+    }),
+    "no-prose:ablate": () => ({
+      pruneRule: "Drop larger set unless median beats smaller by >= 0.2 with zero probe regressions.",
+      tasks: ["Explain billing configuration"],
+      replicatesPerCondition: 3,
+      conditions: {
+        A: { median: 0.85, spread: 0.05, probePassRate: 1, bytes: 400 },
+        B: { median: 0.84, spread: 0.04, probePassRate: 1, bytes: 180 },
+        C: { median: 0.82, spread: 0.06, probePassRate: 1, bytes: 40 },
+      },
+      unopenedDocs: ["docs/unused.md"],
+      leaks: [],
+      pruned: ["docs/unused.md"],
+      encodedFailures: [],
+      verdict: "keep-C",
+      rationale: "Condition C matches A and B within noise with zero probe regressions.",
+    }),
+    "statechart:frame": () => ({
+      target: "Billing checkout state machine",
+      rulesOrGoals: ["Never show Paid before payment settles"],
+      toolchainNote: "TLA+ / TLC check in temporary scratch directory",
+      isolationNote: "Keep scratch files outside the repository checkout",
+    }),
+    "statechart:check": () => ({
+      verdict: "clean",
+      charts: {
+        statechart: "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Paying: you submit\n  Paying --> Paid: payment settles\n",
+      },
+      findings: [],
+      hiddenLemmas: [],
+      hiddenSteps: [],
+      omitted: "Network retry jitter",
+      report: "All invariants held across 3 states.",
+    }),
     "opening-a-pr:write": () => ({
       title: "docs(readme): add the page",
       sections: [

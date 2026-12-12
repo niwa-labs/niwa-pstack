@@ -28,6 +28,9 @@ const SNAPSHOT = {
     { snapshot: "LICENSE", from: "LICENSE" },
     { snapshot: "poteto-mode", from: "skills/poteto-mode", keep: ["SKILL.md", "worker.md", "playbooks/", "references/"] },
     { snapshot: "benny", from: "automations/benny" },
+    { snapshot: "skills/reframe", from: "skills/reframe", keep: ["SKILL.md"] },
+    { snapshot: "skills/no-prose", from: "skills/no-prose", keep: ["SKILL.md"] },
+    { snapshot: "skills/statechart", from: "skills/statechart", keep: ["SKILL.md", "references/render.md"] },
   ],
   requiredFiles: ["LICENSE", "poteto-mode/SKILL.md", "poteto-mode/worker.md"],
   requiredDirectories: ["poteto-mode/playbooks"],
@@ -65,6 +68,9 @@ function textSpecs(snapshot: string): TextSpec[] {
         `${SKILLS}/reproduce-and-fix-issues/references/control-adapter.md`,
       ],
     },
+    { name: "reframe", title: "Reframe", files: ["skills/reframe/SKILL.md"] },
+    { name: "no-prose", title: "No prose", files: ["skills/no-prose/SKILL.md"] },
+    { name: "statechart", title: "Statechart", files: ["skills/statechart/SKILL.md", "skills/statechart/references/render.md"] },
   ];
 }
 

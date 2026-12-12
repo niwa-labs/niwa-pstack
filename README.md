@@ -1,11 +1,13 @@
 # pstack
 
-`@niwa-labs/pstack` brings the pstack delivery playbooks from
-[cursor/plugins](https://github.com/cursor/plugins/tree/aaeb0ea3a0584995aa8f55ce44c6c5259414b896/pstack)
-to [Niwa](https://github.com/niwa-labs/niwa) as 22 built-in workflows.
-An entry workflow routes requests to the appropriate playbook, from code
-investigation and bug fixes to pull request review and shipping, with optional
-extensions such as pre-planning code research. Workflows can wait for a
+`@niwa-labs/pstack` brings the pstack delivery playbooks and companion skills from
+[cursor/plugins](https://github.com/cursor/plugins/tree/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack)
+to [Niwa](https://github.com/niwa-labs/niwa) as 25 built-in workflows.
+An entry workflow routes requests to the appropriate playbook, from vocabulary
+reframing, formal statecharts and Lean 4 proof checks, and prose audits to bug
+fixes, pull request review, blinded evaluations, and shipping, with optional
+pre-routing reframing, no-prose discipline, owner confirmation, dry runs, and
+pre-planning code research extensions. Workflows can wait for a
 decision or a forge result and resume through Niwa's journal. In delivery lanes
 a boxed author works in a Git worktree. A separate verifier records gate and
 live verdicts, and the forge reports the pipeline and the commit pair

@@ -95,9 +95,17 @@ test("a folder that is not an upstream checkout is refused before anything is re
 test("a snapshot path and the path it comes from in a checkout name each other", () => {
   expect(checkoutPathOf("poteto-mode/playbooks/bug-fix.md")).toBe("skills/poteto-mode/playbooks/bug-fix.md");
   expect(checkoutPathOf("benny/README.md")).toBe("automations/benny/README.md");
+  expect(checkoutPathOf("skills/reframe/SKILL.md")).toBe("skills/reframe/SKILL.md");
+  expect(checkoutPathOf("skills/no-prose/SKILL.md")).toBe("skills/no-prose/SKILL.md");
+  expect(checkoutPathOf("skills/statechart/SKILL.md")).toBe("skills/statechart/SKILL.md");
+  expect(checkoutPathOf("skills/statechart/references/render.md")).toBe("skills/statechart/references/render.md");
   expect(checkoutPathOf("LICENSE")).toBe("LICENSE");
   expect(snapshotPathOf("skills/poteto-mode/references/x.md")).toBe("poteto-mode/references/x.md");
   expect(snapshotPathOf("skills/poteto-mode/assets/logo.png")).toBeUndefined();
+  expect(snapshotPathOf("skills/reframe/SKILL.md")).toBe("skills/reframe/SKILL.md");
+  expect(snapshotPathOf("skills/no-prose/SKILL.md")).toBe("skills/no-prose/SKILL.md");
+  expect(snapshotPathOf("skills/statechart/SKILL.md")).toBe("skills/statechart/SKILL.md");
+  expect(snapshotPathOf("skills/statechart/scripts/statechart.ts")).toBeUndefined();
   expect(snapshotPathOf("README.md")).toBeUndefined();
 });
 

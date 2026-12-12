@@ -1,0 +1,7 @@
+{
+  "title": "Pstack Workbench",
+  "description": "Launch pstack playbooks, monitor live delivery runs, resolve owner decisions, and inspect role bindings.",
+  "entry": "index.html",
+  "icon": "layers",
+  "pinned": true
+}

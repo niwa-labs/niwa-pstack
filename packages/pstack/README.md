@@ -104,13 +104,16 @@ to a previously accepted variant, which Niwa does not register again as a candid
 
 | Playbook | What it does |
 |---|---|
+| reframe | Disambiguates vague problem descriptions, ranks 8-12 expert terms with verified citations, borrows from neighboring fields, and rewrites the description |
 | investigation | Answers a question about the code, with sources |
 | trace-forensics, runtime-forensics | Hold hypotheses against a trace or runtime evidence, and name the cause one confirmed hypothesis leaves |
 | bug-fix, feature, refactoring, perf-issue, visual-parity, authoring-a-skill | The lead frames the work, and an owner lane carries it to a verified pull request |
 | hillclimb | One metric, one change at a time: kept when the measurement moved, reverted in full otherwise |
 | autonomous-run | Iterates in a boxed worktree until a done predicate holds |
 | prototype | Throwaway variants in scratch worktrees, and a recommendation |
-| eval | Variants answer blind; a judge of another vendor grades them on a rubric they never see |
+| eval | Preregisters checks and rubric, runs blinded trials against control arms, audits transcripts for adherence and contamination, and grades with a cross-vendor judge (with optional A/B order swap and verbosity checks) |
+| no-prose | Audits agent-facing markdown, encodes enforceable rules as types, lints, or tests, deletes dead prose, and optionally prunes survivors under 3-arm blinded ablation |
+| statechart | Checks a TLA+ model with TLC or compiles a Lean 4 proof into plain-English Mermaid lemma dependency and proof-tree charts with soundness and axiom audits |
 | multi-phase-plan | Writes the plan as a revision in niwa and asks the owner's go, attested node by node |
 | autopilot-full | One owner lane per plan node, in parallel off trunk; the nodes land one at a time under the merge policy |
 | autopilot-stack | The same, stacked where one node builds on another, without merging; it can carry a stack onto a new lower head |
@@ -121,6 +124,22 @@ to a previously accepted variant, which Niwa does not register again as a candid
 | session-pickup | Where the work stands, from the plan and what was attested on it |
 | worktree-cleanup | On a merge on the forge, removes the clean worktrees the merged head was built in |
 | upstream-sync | Not a playbook: carries the map of the upstream snapshot to a new snapshot, below; follows the same `gated` setting as the playbooks |
+
+### Entry orchestrator options
+
+The `entry` workflow accepts `{ request, repo, worktrees, base }` plus optional structured controls:
+
+- `playbook` and `more`: skip automatic routing and launch a specific playbook with validated fields.
+- `reframe: true`: run `reframe` first on vague requests and pass the rewritten description into routing.
+- `noProse: true`: apply no-prose discipline (route prose cleanup to `no-prose`, or enforce code/check-over-prose on delivery lanes).
+- `confirm: true`: pause for owner confirmation (`proceed`, `reframe`, or `cancel`) before launching the child playbook.
+- `dryRun: true`: resolve routing and validate playbook inputs without starting the child run.
+
+### Pstack Workbench app
+
+`examples/pstack-app/` contains a reference Niwa App (`app.json`, `index.html`, `app.tsx`) built on `/a/_/niwa.css`,
+shared React, and `@niwa-labs/ui-kit`. Publish it with `app.publish({ id: "pstack", dir: "packages/pstack/examples/pstack-app" })`
+to launch orchestrated or direct playbooks, inspect role bindings, monitor live run phases, and answer open owner decisions inline.
 
 The playbooks are upstream's text with niwa's wording where upstream names something a session does not have: Cursor's
 skills and their principles, model slugs, `/loop`, `gh` and `origin`, `agent-transcripts/`. Scripts use `ask()` for

@@ -30,7 +30,7 @@ const lookup = actionRef("pstack.pr.binding", {
   output: z.strictObject({ binding: Bound.schema.optional() }),
 });
 
-const lanes = new Set(["authoring-a-skill", "autopilot-full", "autopilot-stack", "benny-reproduce", "bug-fix", "feature", "perf-issue", "refactoring", "visual-parity"]);
+const lanes = new Set(["authoring-a-skill", "autopilot-full", "autopilot-stack", "benny-reproduce", "bug-fix", "feature", "no-prose", "perf-issue", "refactoring", "visual-parity"]);
 
 function trustedLane(journal: JournalReader, home: string, run: string): boolean {
   const started = journal.find({ type: RunStarted.name, field: "run", equals: run })
