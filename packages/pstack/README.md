@@ -120,7 +120,7 @@ to a previously accepted variant, which Niwa does not register again as a candid
 | pause-safely | A `wip:` commit and a resume note in the worktree the work is in |
 | session-pickup | Where the work stands, from the plan and what was attested on it |
 | worktree-cleanup | On a merge on the forge, removes the clean worktrees the merged head was built in |
-| upstream-sync | Not a playbook: carries the map of the upstream snapshot to a new snapshot, below; gated like the playbooks |
+| upstream-sync | Not a playbook: carries the map of the upstream snapshot to a new snapshot, below; follows the same `gated` setting as the playbooks |
 
 The playbooks are upstream's text with niwa's wording where upstream names something a session does not have: Cursor's
 skills and their principles, model slugs, `/loop`, `gh` and `origin`, `agent-transcripts/`. Scripts use `ask()` for
@@ -157,8 +157,7 @@ remains open for a separate landing decision. A capable forge must enforce both 
 
 ## Candidates and the suite
 
-Every built-in but the suite is offered gated, the upstream sync among them. A new version comes in as a candidate that the host neither installs nor
-runs on events. Before any version was accepted, the candidate is shown and runs on nothing.
+By default built-in playbooks are offered ready to run. Pass `gated: true` to `pstack()` to gate every built-in other than the suite, including the upstream sync and Benny's workflows. In gated mode, a new version comes in as a candidate that the host neither installs nor runs on events; before any version is accepted, the candidate is shown and runs on nothing.
 
 The suite (`pstack-suite`) is started by the owner on a fixture: a repository it may change, on a forge project it may
 merge into. Niwa pins the offered set to the suite run, and each scenario starts its pinned version. When the suite exercises the
@@ -172,8 +171,7 @@ leaves the accepted versions in place. On its own fixture's plans, the suite giv
 
 ## Benny
 
-With `benny`, the plugin offers the agent `benny` to the agents module, an action `benny.report`, and two gated
-automations. Every report is triaged as data: the triage session searches the issue tracker for it and files an issue
+With `benny`, the plugin offers the agent `benny` to the agents module, an action `benny.report`, and two automations (gated when `gated: true` is set). Every report is triaged as data: the triage session searches the issue tracker for it and files an issue
 for a clear, new bug, and the workflow posts its verdict once, in the thread the report came in on. A report triaged as
 a bug is reproduced twice through the product control before any code is touched, and then fixed in a draft pull
 request, which is linked to its issue; the owner is told once how it ended. Benny never merges or deploys.
@@ -280,7 +278,7 @@ snapshot's.
 ### Updating upstream
 
 Start `pstack-upstream-sync` with the path of an upstream checkout (and a commit of it, if not its HEAD, and the
-`package` folder of the repository, `packages/pstack` by default). It is gated like the playbooks: a new version of it
+`package` folder of the repository, `packages/pstack` by default). When `gated: true` is set, a new version of it
 comes in as a candidate and the suite tries it first. In a worktree of its own it takes the snapshot and commits it, then
 loops: the tool measures the map, and an author boxed to the worktree works on what the report shows (maps uncovered
 text, follows touched and gone entries into our code and texts, drops what is not taken with the reason). The author
