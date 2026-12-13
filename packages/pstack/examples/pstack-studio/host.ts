@@ -1,5 +1,4 @@
 import { all, call, host, preview, err, type Dict } from "./shared/visibility/bridge";
-export type Project = { host: string; path: string; local: string; worktrees: string; base: string };
 export type Entry = { id: string; version: string; schema: Dict };
 export type Question = { row: Dict; run: string; signature: string };
 export const title = (row: Dict) =>
@@ -145,17 +144,39 @@ export async function load(page: string, id: string) {
   const row = page === "run" ? runs.find((r) => r.run === id) : undefined;
   if (page === "run" && !row) throw Error("Запуск pstack не найден в доступной истории.");
   const view = row ? await inspect(id) : undefined;
-  const queue = row ? [row] : active.slice();
-  if (questions.length) {
+  // Run summaries can omit phases. Reuse inspections for owner requests, and
+  // otherwise fetch only the five visible active runs, without their results.
+  const queue = questions.length
+    ? row
+      ? [row]
+      : active.slice()
+    : !page || page === "runs"
+      ? active.slice(0, 5).filter((r) => !r.phases?.length)
+      : [];
+  if (queue.length) {
     const map = new Map<string, Dict>();
     await Promise.all(
       Array.from({ length: Math.min(4, queue.length) }, async () => {
         while (queue.length) {
           const r = queue.shift()!;
           try {
-            map.set(r.run, view ?? (await inspect(r.run)));
+            const detail =
+              view ??
+              (questions.length
+                ? await inspect(r.run)
+                : await call<Dict>("workflow.inspect", { run: r.run, section: "phases", limit: 100 }));
+            if (detail.run && detail.run !== r.run) throw Error("Изменился адрес запуска");
+            if (
+              Array.isArray(detail.phases) &&
+              detail.phases.length &&
+              !detail.phasesHasMore &&
+              !(detail.phasesTotal > detail.phases.length)
+            ) {
+              r.phases = detail.phases;
+            }
+            map.set(r.run, detail);
           } catch (e) {
-            warnings.push(err(e));
+            if (questions.length) warnings.push(err(e));
           }
         }
       }),

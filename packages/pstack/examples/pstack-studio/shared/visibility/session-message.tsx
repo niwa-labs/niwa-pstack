@@ -1,4 +1,5 @@
 /** @jsxRuntime classic */
+import { cleanText } from "./text";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { call, err, host, key, preview } from "./bridge";
@@ -142,7 +143,7 @@ export function SessionMessage({
       ) : (
         <>
           <small>
-            Адресат · {label} · {target.label} · {session}
+            Адресат · {cleanText(label, 42)} · {cleanText(target.label, 42)} · {cleanText(session, 32)}
           </small>
           <textarea
             rows={3}

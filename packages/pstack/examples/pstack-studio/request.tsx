@@ -2,6 +2,9 @@
 import * as React from "react";
 import { useRef, useState } from "react";
 import { call, err, host, go, pathId, type Dict } from "./shared/visibility/bridge";
+import { Chip } from "./shared/visibility/visual";
+import { cleanText } from "./shared/visibility/text";
+import { RawDisclosure } from "./shared/visibility/rows";
 import { DecisionCard } from "./shared/visibility/decisions";
 import { InlineError } from "./shared/visibility/states";
 import { checkQuestion, type Question } from "./host";
@@ -10,7 +13,7 @@ function SimpleForm({ schema, values, set }: { schema: Dict; values: Dict; set: 
   return (
     <div>
       {Object.entries<Dict>(schema.properties).map(([field, s]) => {
-        const name = s.title || field,
+        const name = cleanText(s.title || field, 60),
           choose = (v: unknown) => set({ ...values, [field]: v });
         const options = s.enum ?? (s.type === "boolean" ? [true, false] : null);
         return options ? (
@@ -19,7 +22,7 @@ function SimpleForm({ schema, values, set }: { schema: Dict; values: Dict; set: 
             {options.map((v: any) => (
               <label key={String(v)}>
                 <input type="radio" checked={values[field] === v} onChange={() => choose(v)} />
-                {typeof v === "boolean" ? (v ? "Да" : "Нет") : String(v)}
+                {typeof v === "boolean" ? (v ? "Да" : "Нет") : cleanText(v, 70)}
               </label>
             ))}
           </div>
@@ -115,8 +118,15 @@ export function RequestBody({
       target={{ domain: "pstack", run, request: row.id, digest: signature }}
       title={q.title || row.title || row.question || "Требуется решение"}
       detail={q.detail || q.consequence}
+      tag={
+        <Chip color="amber" icon="clock">
+          Ждёт ответа
+        </Chip>
+      }
       meta={name}
     >
+      <RawDisclosure value={q.title || row.title || row.question} caption="Полный вопрос" limit={80} />
+      <RawDisclosure value={q.detail || q.consequence} caption="Подробности" limit={90} />
       {done ? (
         <p>Ответ принят</p>
       ) : !allowed || (!choices && !form && q.kind !== "text") ? (
@@ -124,8 +134,10 @@ export function RequestBody({
           Открыть вопрос в Cockpit
         </button>
       ) : (
-        <details data-protect={pending || !!text || !!selected.length || !!Object.keys(values).length}>
-          <summary>Рассмотреть вопрос</summary>
+        <div
+          className="requestBody"
+          data-protect={pending || !!text || !!selected.length || !!Object.keys(values).length}
+        >
           <form
             onKeyDown={(e) => {
               if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
@@ -137,7 +149,7 @@ export function RequestBody({
           >
             {choices
               ? q.options.map((o: Dict) => (
-                  <label key={o.id}>
+                  <label className="option" key={o.id}>
                     <input
                       disabled={pending || locked}
                       name={row.id}
@@ -155,8 +167,8 @@ export function RequestBody({
                       }}
                     />
                     <span>
-                      {o.label}
-                      <small>{o.description}</small>
+                      {cleanText(o.label, 90)}
+                      <small>{cleanText(o.description, 115)}</small>
                     </span>
                   </label>
                 ))
@@ -184,7 +196,7 @@ export function RequestBody({
               </button>
             </div>
           </form>
-        </details>
+        </div>
       )}
     </DecisionCard>
   );

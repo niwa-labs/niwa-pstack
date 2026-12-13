@@ -2,6 +2,8 @@
 import * as React from "react";
 import { useState, type ReactNode } from "react";
 import { err, go } from "./bridge";
+import { cleanText, rawText, technical } from "./text";
+import { Status } from "./visual";
 import { InlineError } from "./states";
 export function WorkList({ children }: { children: ReactNode }) {
   return <div className="worklist">{children}</div>;
@@ -24,11 +26,11 @@ export function WorkRow({
   const body = (
     <>
       <span className="grow">
-        <strong>{title}</strong>
-        {detail && <span className="detail">{detail}</span>}
-        {meta && <small>{meta}</small>}
+        <strong className="clamp">{cleanText(title, 105)}</strong>
+        {detail && <span className="detail clamp">{cleanText(detail)}</span>}
+        {meta && <small>{cleanText(meta)}</small>}
       </span>
-      {status && <span className="status">{status}</span>}
+      {status && <Status value={status} />}
       {path && (
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
           <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -37,7 +39,7 @@ export function WorkRow({
     </>
   );
   return (
-    <div className="row">
+    <div className="row surface">
       {path ? (
         <button className="rowbody" onClick={() => go(path)}>
           {body}
@@ -70,5 +72,23 @@ export function EvidenceDisclosure({ label, load }: { label: string; load: () =>
       <InlineError error={error} retry={read} />
       {body || (!error && "Читаю источник…")}
     </details>
+  );
+}
+
+export function RawDisclosure({
+  value,
+  caption = "Исходная запись",
+  limit = 180,
+}: {
+  value: unknown;
+  caption?: string;
+  limit?: number;
+}) {
+  if (!technical(value) && rawText(value).length <= limit) return null;
+  return (
+    <EvidenceDisclosure
+      label={caption}
+      load={async () => <pre className="raw">{rawText(value)}</pre>}
+    />
   );
 }

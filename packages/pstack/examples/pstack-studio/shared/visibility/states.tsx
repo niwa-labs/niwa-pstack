@@ -1,4 +1,5 @@
 /** @jsxRuntime classic */
+import { cleanText } from "./text";
 import * as React from "react";
 import type { ReactNode } from "react";
 export function EmptyState({ children }: { children: ReactNode }) {
@@ -7,7 +8,7 @@ export function EmptyState({ children }: { children: ReactNode }) {
 export function InlineError({ error, retry }: { error?: string; retry?: () => void }) {
   return error ? (
     <div role="alert" className="error">
-      {error}{" "}
+      {cleanText(error)}{" "}
       {retry && (
         <button type="button" className="link" onClick={retry}>
           Повторить

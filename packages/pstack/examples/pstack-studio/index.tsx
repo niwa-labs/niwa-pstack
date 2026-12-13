@@ -15,9 +15,9 @@ import {
   type Dict,
 } from "./shared/visibility/bridge";
 import { PageFrame, Section } from "./shared/visibility/layout";
-import { WorkList, WorkRow } from "./shared/visibility/rows";
+
 import { DecisionList } from "./shared/visibility/decisions";
-import { SessionMessage } from "./shared/visibility/session-message";
+
 import { EmptyState, InlineError } from "./shared/visibility/states";
 import { load, title, status, finished, inspect, type Data } from "./host";
 import { Composer } from "./composer";
@@ -35,25 +35,42 @@ const phases: Record<string, string> = {
   Report: "Отчёт",
 };
 const label = (p: Dict) => phases[p.title] || p.title || p.label;
+import { Tile, Status, Chip, Icon, SessionPanel, Project, tone } from "./shared/visibility/visual";
+import { cleanText } from "./shared/visibility/text";
+import { RawDisclosure } from "./shared/visibility/rows";
 function Runs({ rows, data }: { rows: Dict[]; data: Data }) {
   return (
-    <WorkList>
+    <div className="tiles">
       {rows.map((r) => {
         const phase = r.phases?.find((p: Dict) => ["running", "current"].includes(p.state));
+        const state = status(r, data.needs(r));
         return (
-          <WorkRow
+          <Tile
             key={r.run}
+            item={r}
             title={title(r)}
-            detail={phase ? label(phase) : typeof r.about === "string" ? r.about : undefined}
-            meta={[r.directory?.split("/").filter(Boolean).at(-1), date(r.requestedAt)]
-              .filter(Boolean)
-              .join(" · ")}
-            status={status(r, data.needs(r))}
+            summary={phase ? label(phase) : r.about}
+            status={state}
             path={"/run/" + pathId(r.run)}
-          />
+            at={r.updatedAt || r.requestedAt}
+          >
+            {r.phases?.length ? (
+              <span className="segments" aria-label="Этапы запуска">
+                {r.phases.map((p: Dict, i: number) => (
+                  <span
+                    className={p.state === "ahead" || p.state === "pending" ? "gray" : tone(status(p))}
+                    title={cleanText(label(p)) + " · " + cleanText(status(p))}
+                    key={i}
+                  />
+                ))}
+              </span>
+            ) : (
+              <Chip icon="branch">Запуск</Chip>
+            )}
+          </Tile>
         );
       })}
-    </WorkList>
+    </div>
   );
 }
 function Stop({ run, reload }: { run: string; reload: () => void }) {
@@ -79,7 +96,7 @@ function Stop({ run, reload }: { run: string; reload: () => void }) {
     <InlineError error={error} retry={reload} />
   ) : confirm ? (
     <div data-protect="true">
-      <p>Остановить выполнение {run}? Незавершённые этапы могут прерваться.</p>
+      <p>Остановить выполнение {cleanText(run, 30)}? Незавершённые этапы могут прерваться.</p>
       <div className="actions">
         <button onClick={stop}>Да, остановить</button>
         <button onClick={() => show(false)}>Отмена</button>
@@ -103,7 +120,15 @@ function artifacts(value: unknown, out: string[] = []) {
     }
   return Array.from(new Set(out));
 }
-function Detail({ data, reload }: { data: Data; reload: () => void }) {
+function Detail({
+  data,
+  reload,
+  questions,
+}: {
+  data: Data;
+  reload: () => void;
+  questions: React.ReactNode;
+}) {
   const d = data.view!,
     r = data.row!,
     s = d.status || {},
@@ -129,55 +154,110 @@ function Detail({ data, reload }: { data: Data; reload: () => void }) {
     (x) => typeof x === "string" && x !== title(r),
   );
   return (
-    <>
-      {goal && <p>{goal}</p>}
-      {summary && (
-        <Section title={finished(s) ? "Итог" : "Сейчас"}>
-          <p>{summary}</p>
-        </Section>
-      )}
-      {!!parts.length && (
-        <Section title="Ход работы">
-          <WorkList>
-            {parts.map((p: Dict, i: number) => (
-              <WorkRow key={i} title={label(p) || p.key} detail={p.detail} status={status(p)} />
-            ))}
-          </WorkList>
-        </Section>
-      )}
-      {!!files.length && (
-        <Section title="Артефакты">
-          {files.map((f) => (
-            <p key={f}>{f}</p>
-          ))}
-        </Section>
-      )}
-      {!!seats.size && (
-        <Section title="Сессии">
-          {Array.from(seats, ([id, x]) => (
-            <div key={id}>
-              <button className="link" onClick={() => host?.ui.openSession(id)}>
-                {x.ref || id}
-              </button>
-              {!x.end && <SessionMessage key={id} session={id} label={title(r)} />}
+    <div className="board">
+      <div>
+        <div className="surface panel lead">
+          <div className="bar">
+            <Project item={r} />
+            <Status value={status(r, data.needs(r))} />
+          </div>
+          {goal && <p className="clamp">{cleanText(goal, 260)}</p>}
+          <RawDisclosure value={title(r)} caption="Исходная задача" />
+          <RawDisclosure value={goal} />
+          {summary && (
+            <>
+              <h3>
+                <Icon name="decision" />
+                {finished(s) ? "Итог" : "Сейчас"}
+              </h3>
+              <p className="clamp">{cleanText(summary)}</p>
+              <RawDisclosure value={summary} caption="Полный результат" />
+            </>
+          )}
+        </div>
+        {questions}
+        {!!parts.length && (
+          <Section title="Ход работы">
+            <div className="surface timeline">
+              {parts.map((p: Dict, i: number) => {
+                const text = status(p),
+                  color = ["pending", "ahead"].includes(p.state) ? "gray" : tone(text);
+                return (
+                  <div key={i} className="moment">
+                    <span className={"marker " + color}>
+                      <Icon
+                        name={
+                          color === "green"
+                            ? "check"
+                            : color === "red"
+                              ? "cross"
+                              : color === "blue"
+                                ? "play"
+                                : "clock"
+                        }
+                      />
+                    </span>
+                    <div className="bar">
+                      <strong className="clamp">
+                        {cleanText(label(p) || p.key, 85, "Этап " + (i + 1))}
+                      </strong>
+                      <Status value={text} color={color} />
+                    </div>
+                    {p.detail && <span className="detail clamp">{cleanText(p.detail)}</span>}
+                    <RawDisclosure value={p.detail} />
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          </Section>
+        )}
+        {!!files.length && (
+          <Section title="Артефакты">
+            <div className="surface panel refs">
+              {files.map((f) => (
+                <div key={f}>
+                  <Chip icon="file">{cleanText(f.split(/[\\/]/).at(-1), 60)}</Chip>
+                  <RawDisclosure value={f} />
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+      </div>
+      <aside>
+        {!!seats.size && (
+          <Section title="Сессии">
+            <div className="surface panel">
+              {Array.from(seats, ([id, x]) => (
+                <SessionPanel
+                  key={id}
+                  session={id}
+                  item={x}
+                  enabled={!x.end && x.canMessage !== false}
+                />
+              ))}
+            </div>
+          </Section>
+        )}
+        <Section title="Запуск">
+          <div className="surface panel stack">
+            <div className="tags">
+              <Chip icon="branch">{cleanText(r.run, 35)}</Chip>
+              <Chip icon="clock">{date(r.requestedAt)}</Chip>
+            </div>
+            <Project item={r} />
+            {s.supersededBy && (
+              <button className="link" onClick={() => go("/run/" + pathId(s.supersededBy))}>
+                Связанный запуск
+              </button>
+            )}
+            {!finished(s) && !finished(r) && data.can("workflow.stop") && (
+              <Stop run={r.run} reload={reload} />
+            )}
+          </div>
         </Section>
-      )}
-      <Section title="Запуск">
-        <small>
-          {r.run} · {r.directory}
-        </small>
-        {s.supersededBy && (
-          <button className="link" onClick={() => go("/run/" + pathId(s.supersededBy))}>
-            Связанный запуск
-          </button>
-        )}
-        {!finished(s) && !finished(r) && data.can("workflow.stop") && (
-          <Stop run={r.run} reload={reload} />
-        )}
-      </Section>
-    </>
+      </aside>
+    </div>
   );
 }
 function Screen({ page, id }: { page: string; id: string }) {
@@ -197,42 +277,38 @@ function Screen({ page, id }: { page: string; id: string }) {
     d?.runs.filter((r) =>
       [title(r), r.directory].join(" ").toLowerCase().includes(query.toLowerCase()),
     ) ?? [];
+  const decisions = d && !!questions.length && page !== "runs" && (
+    <Section
+      title="Нужно ваше решение"
+      aside={
+        !page && (
+          <button className="link" onClick={() => go("/decisions")}>
+            Все решения
+          </button>
+        )
+      }
+    >
+      <DecisionList>
+        {questions.map((q) => (
+          <RequestBody
+            key={q.signature}
+            question={q}
+            allowed={d.can("request.answer") && !snap.error}
+            name={title(d.runs.find((r) => r.run === q.run)!)}
+            reload={snap.reload}
+          />
+        ))}
+      </DecisionList>
+    </Section>
+  );
   return (
-    <PageFrame title={heading} snapshot={snap} back={page ? "/" : undefined}>
+    <PageFrame app="pstack" page={page} title={heading} snapshot={snap}>
       {d && (
         <>
           {d.warnings.map((w, i) => (
             <InlineError key={i} error={w} retry={snap.reload} />
           ))}
-          {d.row && (
-            <p>
-              {status(d.row, d.needs(d.row))} · {date(d.row.requestedAt)}
-            </p>
-          )}
-          {!!questions.length && page !== "runs" && (
-            <Section
-              title="Нужно ваше решение"
-              aside={
-                !page && (
-                  <button className="link" onClick={() => go("/decisions")}>
-                    Все решения
-                  </button>
-                )
-              }
-            >
-              <DecisionList>
-                {questions.map((q) => (
-                  <RequestBody
-                    key={q.signature}
-                    question={q}
-                    allowed={d.can("request.answer") && !snap.error}
-                    name={title(d.runs.find((r) => r.run === q.run)!)}
-                    reload={snap.reload}
-                  />
-                ))}
-              </DecisionList>
-            </Section>
-          )}
+          {page !== "run" && decisions}
           {page === "decisions" && !questions.length && <EmptyState>Открытых вопросов нет</EmptyState>}
           {page === "runs" && (
             <Section title="История">
@@ -247,7 +323,7 @@ function Screen({ page, id }: { page: string; id: string }) {
               {!rows.length && <EmptyState>Запусков не найдено</EmptyState>}
             </Section>
           )}
-          {page === "run" && <Detail data={d} reload={snap.reload} />}
+          {page === "run" && <Detail data={d} reload={snap.reload} questions={decisions} />}
           {!page && (
             <>
               {!!d.active.length && (
