@@ -163,7 +163,11 @@ export function Composer({
                       className="repo"
                       key={p.id}
                       aria-pressed={selected}
-                      title={cleanText(p.remote.host + "/" + p.remote.path + " · " + p.base)}
+                      title={cleanText(
+                        (p.remote ? p.remote.host + "/" + p.remote.path : "локальный репозиторий") +
+                          " · " +
+                          p.base,
+                      )}
                       disabled={busy || unknown}
                       onClick={() => select(p)}
                     >
@@ -178,7 +182,13 @@ export function Composer({
                 <Icon name="branch" />
                 {project ? (
                   <span>
-                    {cleanText(project.remote.host, 64)}/{cleanText(project.remote.path, 95)}{" "}
+                    {project.remote ? (
+                      <>
+                        {cleanText(project.remote.host, 64)}/{cleanText(project.remote.path, 95)}{" "}
+                      </>
+                    ) : (
+                      <>локальный репозиторий </>
+                    )}
                     <span style={{ display: "inline-block", maxWidth: "100%" }}>
                       · ветка {cleanText(project.base, 60)}
                     </span>

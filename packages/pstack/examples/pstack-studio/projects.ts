@@ -4,7 +4,7 @@ export type Root = {
   id: string;
   rev: number;
   name: string;
-  remote: { host: string; path: string };
+  remote: { host: string; path: string } | null;
   base: string;
   source: "config" | "action";
 };
@@ -14,13 +14,14 @@ export type Catalog = { roots: Root[]; selected?: Root };
 
 const present = (v: unknown): v is string => typeof v === "string" && !!v.trim();
 const absolute = (v: string) => present(v) && /^(?:\/|[a-z]:[\\/])[^\0\r\n]+$/i.test(v);
+const validRemote = (remote: Root["remote"]) =>
+  remote === null || (present(remote?.host) && present(remote?.path));
 const valid = (root: Root) =>
   /^root-[0-9a-f]{32}$/.test(root?.id) &&
   Number.isSafeInteger(root.rev) &&
   root.rev > 0 &&
   present(root.name) &&
-  present(root.remote?.host) &&
-  present(root.remote?.path) &&
+  validRemote(root.remote) &&
   present(root.base) &&
   (root.source === "action" || root.source === "config");
 
@@ -28,8 +29,8 @@ function same(a: Root, b: Root) {
   return (
     a.id === b.id &&
     a.rev === b.rev &&
-    a.remote.host === b.remote.host &&
-    a.remote.path === b.remote.path &&
+    (a.remote?.host ?? null) === (b.remote?.host ?? null) &&
+    (a.remote?.path ?? null) === (b.remote?.path ?? null) &&
     a.base === b.base &&
     a.name === b.name
   );
@@ -84,9 +85,12 @@ export async function resolveRoot(selected: Root) {
     !absolute(result.worktreesRoot)
   )
     throw Error("Привязка проекта изменилась. Выберите его заново.");
-  const { remote, base } = result.root;
+  const { remote, base, name } = result.root;
+  const localPath = name.trim().replace(/[\s*@:{}%/\\]+/g, "-") || "repo";
   return {
-    repo: { host: remote.host, path: remote.path, local: result.local },
+    repo: remote
+      ? { host: remote.host, path: remote.path, local: result.local }
+      : { host: "local", path: localPath, local: result.local },
     base,
     worktrees: result.worktreesRoot,
   };

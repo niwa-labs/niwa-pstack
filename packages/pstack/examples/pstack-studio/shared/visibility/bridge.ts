@@ -102,6 +102,13 @@ export const editing = () =>
   !!document.querySelector(
     '[data-protect="true"],details[open],textarea:focus,input:focus,[aria-busy="true"]',
   );
+function fingerprint(value: unknown): string | null {
+  try {
+    return JSON.stringify(value, (k, v) => (k === "asOf" ? undefined : v));
+  } catch {
+    return null;
+  }
+}
 export function useSnapshot<T>(load: () => Promise<T>, events: string[]) {
   const fn = useRef(load);
   fn.current = load;
@@ -110,35 +117,41 @@ export function useSnapshot<T>(load: () => Promise<T>, events: string[]) {
     [stale, flag] = useState(false),
     [at, stamp] = useState(0);
   const refresh = useRef<(force?: boolean) => void>(() => {});
+  const eventsKey = events.join("\0");
   useEffect(() => {
     let alive = true,
       seq = 0,
       timer = 0,
-      loaded = false;
+      loaded = false,
+      lastSig: string | null = null;
     const update = async (force = false) => {
-      if (!force && loaded && editing()) {
-        flag(true);
-        return;
-      }
       const n = ++seq;
       try {
         const result = await fn.current();
         if (!alive || seq !== n) return;
+        const nextSig = fingerprint(result);
         if (!force && loaded && editing()) {
-          flag(true);
+          if (nextSig === null || nextSig !== lastSig) flag(true);
+          else {
+            stamp(Date.now());
+            flag(false);
+          }
           return;
         }
         set(result);
         loaded = true;
+        lastSig = nextSig;
         stamp(Date.now());
         flag(false);
         fail("");
       } catch (e) {
         if (alive && n === seq) {
+          if (!force && loaded && editing()) return;
           fail(err(e));
           if (denied(e)) {
             set(undefined);
             loaded = false;
+            lastSig = null;
           }
         }
       }
@@ -174,6 +187,6 @@ export function useSnapshot<T>(load: () => Promise<T>, events: string[]) {
       window.removeEventListener("focus", visible);
       window.removeEventListener("online", visible);
     };
-  }, []);
+  }, [eventsKey]);
   return { data, error, at, stale, reload: () => refresh.current(true) };
 }

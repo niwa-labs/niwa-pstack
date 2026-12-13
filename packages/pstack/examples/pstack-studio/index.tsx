@@ -261,7 +261,11 @@ function Detail({
   );
 }
 function Screen({ page, id }: { page: string; id: string }) {
-  const snap = useSnapshot(() => load(page, id), ["workflow.*", "request.*", "session.*", "pstack.*"]);
+  const events =
+    page === "run"
+      ? ["workflow.*", "request.*", "session.*", "pstack.*"]
+      : ["workflow.*", "request.*", "pstack.*"];
+  const snap = useSnapshot(() => load(page, id), events);
   const d = snap.data,
     [query, search] = useState("");
   const heading =
