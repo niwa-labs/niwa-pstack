@@ -1,0 +1,331 @@
+.vis {
+  --u: 0.266667rem;
+  --s2: calc(2 * var(--u));
+  --s3: calc(3 * var(--u));
+  --s4: calc(4 * var(--u));
+  --s6: calc(6 * var(--u));
+  --s10: calc(10 * var(--u));
+  width: 100%;
+  max-width: 928px;
+  margin: auto;
+  padding: var(--s6) var(--s6) var(--s10);
+  font: 1rem/1.5333 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.vis.wide {
+  max-width: 1168px;
+}
+.vis * {
+  min-width: 0;
+}
+.vis h1,
+.vis h2,
+.vis h3,
+.vis p,
+.vis blockquote {
+  margin: 0;
+}
+.vis h1 {
+  font-size: 1.4667rem;
+  line-height: 2rem;
+}
+.vis h2,
+.vis h3 {
+  font-size: 1.0667rem;
+  line-height: 1.6rem;
+}
+.vis h1,
+.vis h2,
+.vis h3,
+.vis strong {
+  font-weight: 600;
+}
+.vis p,
+.vis blockquote,
+.vis .detail {
+  max-width: 76ch;
+  white-space: pre-wrap;
+}
+.vis p {
+  margin-block: var(--s2);
+}
+.vis small,
+.vis .status,
+.vis .meta {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.8667rem;
+  line-height: 1.2667rem;
+}
+.vis .fresh {
+  font-variant-numeric: tabular-nums;
+}
+.vis .bar,
+.vis .actions,
+.vis .line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+.vis .bar {
+  justify-content: space-between;
+}
+.vis header.bar {
+  min-height: 60px;
+  padding-bottom: var(--s4);
+  border-bottom: 1px solid var(--border);
+}
+.vis .section {
+  margin-top: var(--s6);
+}
+.vis .section > .bar {
+  min-height: 44px;
+  margin-bottom: var(--s2);
+}
+.vis .section + .section {
+  margin-top: var(--s10);
+}
+.vis .decisions,
+.vis .stack {
+  display: grid;
+  gap: var(--s3);
+}
+.vis .card,
+.vis .compose {
+  padding: var(--s4) var(--s6);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.vis .card > small + *,
+.vis textarea + .actions,
+.vis .card > .actions {
+  margin-top: var(--s2);
+}
+.vis .row {
+  border-bottom: 1px solid var(--border);
+}
+.vis .rowbody {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3) 0;
+  min-height: 56px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+}
+.vis button.rowbody:hover {
+  background: var(--muted);
+  color: var(--primary);
+}
+.vis .rowbody svg {
+  color: var(--muted-foreground);
+  flex: none;
+}
+.vis .grow {
+  display: block;
+  flex: 1;
+}
+.vis .detail {
+  display: block;
+  margin-top: var(--u);
+  color: var(--muted-foreground);
+}
+.vis .rowbody small {
+  margin-top: var(--u);
+}
+.vis .status {
+  max-width: 34%;
+  text-align: right;
+}
+.vis button,
+.vis summary,
+.vis input:not([type="checkbox"], [type="radio"]),
+.vis label,
+.vis a {
+  min-height: 44px;
+}
+.vis button,
+.vis a {
+  min-width: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.vis button,
+.vis summary,
+.vis a {
+  touch-action: manipulation;
+}
+.vis .primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 550;
+}
+.vis .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  color: var(--primary-foreground);
+}
+.vis .link,
+.vis summary {
+  background: none;
+  color: var(--primary);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.vis .link:hover:not(:disabled),
+.vis summary:hover {
+  background: none;
+  text-decoration: underline;
+  color: var(--primary);
+}
+.vis summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.vis summary:before {
+  content: "";
+  width: 0.44rem;
+  height: 0.44rem;
+  transform: rotate(-45deg);
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+}
+.vis details[open] > summary:before {
+  transform: rotate(45deg);
+}
+.vis label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+}
+.vis .fields,
+.vis .compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+  margin: var(--s3) 0;
+}
+.vis .fields label:not(.check) {
+  display: grid;
+  gap: var(--u);
+  align-content: start;
+}
+.vis input:not([type="radio"], [type="checkbox"]),
+.vis textarea {
+  width: 100%;
+  max-width: 100%;
+}
+.vis input[type="radio"],
+.vis input[type="checkbox"] {
+  accent-color: var(--primary);
+  min-width: 1.1rem;
+  height: 1.1rem;
+}
+.vis textarea {
+  display: block;
+  resize: vertical;
+  min-height: 4.6rem;
+  margin: var(--s2) 0;
+}
+.vis textarea.task {
+  field-sizing: content;
+  max-height: 9.1rem;
+  resize: none;
+}
+.vis .templates button {
+  font-size: 0.8667rem;
+  color: var(--muted-foreground);
+}
+.vis .empty,
+.vis blockquote,
+.vis .compare > div {
+  background: var(--muted);
+  padding: var(--s4);
+  border-radius: var(--radius-md);
+}
+.vis .empty {
+  color: var(--muted-foreground);
+}
+.vis .stale,
+.vis .tray {
+  position: sticky;
+  z-index: 2;
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--radius);
+  box-shadow: var(--elevation);
+}
+.vis .stale {
+  top: var(--s2);
+  margin-top: var(--s2);
+}
+.vis .tray {
+  bottom: var(--s2);
+  margin-top: var(--s6);
+  max-height: 55vh;
+  overflow: auto;
+}
+.vis .tray:empty {
+  display: none;
+}
+.vis .error {
+  color: var(--destructive);
+  margin: var(--s2) 0;
+}
+.vis .compare > div:last-child {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+.vis :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .vis {
+    padding: var(--s4);
+  }
+  .vis .card,
+  .vis .compose {
+    padding: var(--s4);
+  }
+  .vis .fields,
+  .vis .compare {
+    grid-template-columns: 1fr;
+  }
+  .vis .rowbody {
+    flex-wrap: wrap;
+    gap: var(--u);
+  }
+  .vis .rowbody .grow {
+    flex-basis: 90%;
+  }
+  .vis .status {
+    order: 3;
+    max-width: 100%;
+    text-align: left;
+  }
+  .vis .actions {
+    gap: var(--u) var(--s3);
+  }
+  .vis .section + .section {
+    margin-top: var(--s6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vis * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

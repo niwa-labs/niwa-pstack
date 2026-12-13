@@ -1,0 +1,6 @@
+{
+  "title": "pstack",
+  "description": "Задачи, ход работы и решения владельца.",
+  "entry": "index.tsx",
+  "pinned": true
+}
