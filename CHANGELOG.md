@@ -2,37 +2,16 @@
 
 ## Unreleased
 
-- Sync `@niwa-labs/pstack` to upstream `cursor/plugins` commit `c6a1d764`,
-  growing the built-in catalog from 22 to 25 playbooks by adding `reframe`,
-  `no-prose` (including a `no-prose` PR binding lane), and `statechart`
-  (TLA+ and Lean 4 soundness-checked diagramming) with matching suite
-  scenarios and 716 upstream provenance mappings, and upgrade `eval` with
-  preregistered deterministic checks, multi-trial `pass^k`/spread noise
-  detection, negative controls, counterbalanced A/B `pairwiseSwap` judging,
-  transcript adherence and contamination auditing, and promote/trim/reject
-  recommendations.
-- Extend the `entry` and `entry-with-research` orchestrators to four phases
-  (`Reframe`, `Route`, `Confirm`, `Run`) with direct `playbook`/`more`
-  selection, optional pre-routing `reframe`, `noProse` guidance, interactive
-  `confirm`, and `dryRun` planning returning
-  `ran | planned | cancelled | finished`.
-- Export `@niwa-labs/pstack/surface` and `@niwa-labs/pstack/ui`, offering
-  `pstack.runs` (with homogeneous-unit critical-path progress across
-  `rounds`, `turns`, `steps`, or `lower-bound`, run- and phase-level
-  historical medians computed from other completed runs, and audience
-  redaction) and `pstack.benny` `SURFACE_SOURCE` / `GLANCE_SLICE` slices.
-- Add trusted `@niwa-labs/ui` screens (`pstack.studio` with Overview, Runs,
-  Decisions, Benny, and Roles tabs, run detail view, one-click `git.root`
-  selection, remote-less local repository support, and `dryRun`/`confirm`
-  launch controls, plus `pstack.pr` for PR binding verification), alongside
-  standalone reference Niwa Apps under `packages/pstack/examples/pstack-app/`
-  and `packages/pstack/examples/pstack-studio/` (which suppresses false
-  stale banners via response fingerprinting).
-- Sync `scripts/check-boundaries.ts` and workspace overrides with
-  `@niwa-labs/cass`, `@niwa-labs/continuity`, `@niwa-labs/swarm`,
-  `@niwa-labs/client/lite`, `@niwa-labs/surface`, `@niwa-labs/ui`,
-  `@niwa-labs/adapters`, and `@niwa-labs/tui`, replacing
-  `@niwa-labs/cockpit-sdk`.
+- Sync `@niwa-labs/pstack` to upstream `cursor/plugins` `c6a1d764`, adding
+  `reframe`, `no-prose`, and `statechart` playbooks (25 total) and expanded
+  `eval` controls.
+- Extend `entry` and `entry-with-research` orchestrators with direct playbook
+  selection, pre-routing reframe, `noProse`, `confirm`, and `dryRun`.
+- Add `pstack.runs` (with critical-path progress and historical medians) and
+  `pstack.benny` surface slices plus trusted `pstack.studio` (one-click
+  `git.root` selection, including remote-less repos) and `pstack.pr` screens.
+- Sync workspace boundary checks and overrides with recent Niwa and plugin
+  packages.
 
 ## 0.4.0 — 2026-12-12
 
