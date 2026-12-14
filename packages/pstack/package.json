@@ -18,6 +18,7 @@
     "@niwa-labs/flow-code": "*",
     "@niwa-labs/flow-eval": "*",
     "@niwa-labs/forge": "*",
+    "@niwa-labs/harness": "*",
     "@niwa-labs/plan": "*",
     "@niwa-labs/plugin": "*",
     "@niwa-labs/script": "*",

@@ -1,20 +1,22 @@
+import { withBlocks } from "@niwa-labs/harness/options";
+import type { ScriptHarnessBlocks } from "@niwa-labs/script";
 import { z } from "zod";
 
-import { SeatRole } from "./roles.ts";
+import { SeatFields } from "./roles.ts";
 
 const ExtensionName = z.string().max(64).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
-const ResearchSeat = SeatRole.omit({ vendor: true });
+const ResearchSeatFields = SeatFields.omit({ vendor: true });
 const Extension = z.strictObject({
   name: ExtensionName,
   feature: z.strictObject({
-    beforePlan: ResearchSeat.extend({ kind: z.literal("codeResearch") }),
+    beforePlan: withBlocks(ResearchSeatFields.extend({ kind: z.literal("codeResearch") })),
   }),
 });
 
 /** A named contribution to the Feature scenario, before the lead plans the change. */
 export type PstackExtension = z.input<typeof Extension>;
 
-export type CodeResearchOptions = z.input<typeof ResearchSeat> & { readonly name?: string };
+export type CodeResearchOptions = z.input<typeof ResearchSeatFields> & ScriptHarnessBlocks & { readonly name?: string };
 
 /** Describe a code research contribution. Niwa starts it when Feature runs. */
 export function codeResearch({ name = "code-research", ...seat }: CodeResearchOptions): PstackExtension {

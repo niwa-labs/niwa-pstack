@@ -6,7 +6,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/script";
+import type { ScriptApi, ScriptClient, ScriptHarnessBlocks, ScriptSession, SessionOptions } from "@niwa-labs/script";
 
 const CLIENT = new AsyncLocalStorage<ScriptClient>();
 
@@ -55,11 +55,24 @@ export const prSubject = (repo: Repo | { host: string; path: string }, number: n
 export type SessionAddress = ScriptSession["address"];
 
 /** A seat of a role, as the options of a workflow session. */
-export interface Seat {
+export interface Seat extends ScriptHarnessBlocks {
   harness: string;
   vendor?: string;
   model?: string;
   effort?: string;
+}
+
+const SEAT_FIELDS = new Set(["harness", "vendor", "model", "effort", "box"]);
+
+function seatBlocksOf(seat: Seat): Record<string, Readonly<Record<string, unknown>>> {
+  const blocks: Record<string, Readonly<Record<string, unknown>>> = {};
+  for (const [key, value] of Object.entries(seat)) {
+    if (SEAT_FIELDS.has(key) || value === undefined) continue;
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      blocks[key] = value as Readonly<Record<string, unknown>>;
+    }
+  }
+  return blocks;
 }
 
 /** The roles, as `pstack.roles` answers them. */
@@ -77,8 +90,9 @@ export async function roles(): Promise<Roles> {
 }
 
 /** The launch options for a seat. */
-export function seatOptions(seat: Seat): Pick<SessionOptions, "harness" | "model" | "effort"> {
+export function seatOptions(seat: Seat): Pick<SessionOptions, "harness" | "model" | "effort"> & ScriptHarnessBlocks {
   return {
+    ...seatBlocksOf(seat),
     harness: seat.harness,
     ...(seat.model === undefined ? {} : { model: seat.model }),
     ...(seat.effort === undefined ? {} : { effort: seat.effort }),

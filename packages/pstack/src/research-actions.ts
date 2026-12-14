@@ -1,4 +1,5 @@
 import { action, actionRef, ArtifactRefSchema, decodeCursor, encodeCursor, ValidationError } from "@niwa-labs/core";
+import { withBlocks } from "@niwa-labs/harness/options";
 import type { PluginApi } from "@niwa-labs/plugin";
 import { z } from "zod";
 
@@ -31,13 +32,13 @@ export function registerResearch(api: Pick<PluginApi, "action" | "artifacts">, s
       cursor: z.string().min(1).max(2048).optional().describe("Pagination cursor from previous nextCursor"),
     }),
     output: z.strictObject({
-      items: z.array(z.strictObject({
+      items: z.array(withBlocks(z.object({
         name: z.string(),
         kind: z.literal("codeResearch"),
         harness: z.string(),
         model: z.string().optional(),
         effort: z.string().optional(),
-      })),
+      }))),
       nextCursor: z.string().min(1).optional(),
       hasMore: z.literal(true).optional(),
     }),

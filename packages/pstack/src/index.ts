@@ -44,8 +44,8 @@ export { GO, VERDICTS, decide, goCovers, goDigest, goSubject, mayGiveGo, mergeRe
 export type { Found, MergeSubject, PlanRevision, Required } from "./policy.ts";
 export { isLockfile, isManifest, trunkKind } from "./trunk.ts";
 export type { TrunkFacts, TrunkKind } from "./trunk.ts";
-export { AuthorRole, Roles, SeatRole } from "./roles.ts";
-export type { RolesInput } from "./roles.ts";
+export { AUTHOR_FIELDS, AuthorRole, Roles, SEAT_FIELDS, SeatRole } from "./roles.ts";
+export type { AuthorRoleInput, RolesInput, SeatRoleInput } from "./roles.ts";
 export { createPstackSurface, pstackUiModule } from "./surface.ts";
 export type {
   BennyReportStatus,
