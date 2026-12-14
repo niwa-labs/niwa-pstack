@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-14
 
 - Sync `@niwa-labs/pstack` to upstream `cursor/plugins` `c6a1d764`, adding
   `reframe`, `no-prose`, and `statechart` playbooks (25 total) and expanded
