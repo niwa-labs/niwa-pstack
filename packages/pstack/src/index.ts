@@ -46,6 +46,16 @@ export { isLockfile, isManifest, trunkKind } from "./trunk.ts";
 export type { TrunkFacts, TrunkKind } from "./trunk.ts";
 export { AuthorRole, Roles, SeatRole } from "./roles.ts";
 export type { RolesInput } from "./roles.ts";
+export { createPstackSurface, pstackUiModule } from "./surface.ts";
+export type {
+  BennyReportStatus,
+  PstackBennyRow,
+  PstackBennySafeRow,
+  PstackPrLink,
+  PstackRunRow,
+  PstackRunSafeRow,
+  PstackSurfaces,
+} from "./surface.ts";
 export { refreshUpstream, playbookNames } from "./upstream.ts";
 export type { UpstreamSource } from "./upstream.ts";
 export { accept, advance, analyze, assemble, formatMapping, formatReport, parseMapping } from "@niwa-labs/upstream-map";

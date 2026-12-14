@@ -7,6 +7,7 @@ import { action, coveringRule } from "@niwa-labs/core";
 import type { ActionRef } from "@niwa-labs/core";
 import { AGENT, BUILTIN_WORKFLOW, plugin } from "@niwa-labs/plugin";
 import type { Plugin } from "@niwa-labs/plugin";
+import { GLANCE_SLICE, SURFACE_SOURCE, UI_MODULE } from "@niwa-labs/surface/contract";
 
 import { authorLaunch, worktreesOf } from "./author.ts";
 import { SUITE_BUILTIN, gatedOf, scriptOf } from "./catalog.ts";
@@ -17,6 +18,7 @@ import { BennyReported, bennyReport, pstackAuthorOptions, pstackRoles } from "./
 import { registerPrBindings } from "./pr-binding.ts";
 import { registerResearch } from "./research-actions.ts";
 import { Roles } from "./roles.ts";
+import { createPstackSurface } from "./surface.ts";
 import { upstreamActions } from "./upstream-actions.ts";
 import type { RolesInput } from "./roles.ts";
 
@@ -87,6 +89,11 @@ export function pstackPlugin(options: PstackOptions): Plugin {
       });
     }
     api.offer(BUILTIN_WORKFLOW, { ...SUITE_BUILTIN, file: scriptOf(withResearch ? "suite-with-research" : SUITE_BUILTIN.name), suite: true });
+    const surface = createPstackSurface();
+    api.offer(SURFACE_SOURCE, surface.sources.runs);
+    api.offer(SURFACE_SOURCE, surface.sources.benny);
+    for (const slice of surface.slices) api.offer(GLANCE_SLICE, slice);
+    api.offer(UI_MODULE, surface.uiModule);
     if (withResearch) registerResearch(api, research);
     registerPrBindings(api);
     for (const one of upstreamActions(() => api.home())) api.action(one);

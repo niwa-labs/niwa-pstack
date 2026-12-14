@@ -7,7 +7,9 @@
     "upstream-map": "bun scripts/upstream-map.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./surface": "./src/surface.ts",
+    "./ui": "./src/ui/index.tsx"
   },
   "dependencies": {
     "@niwa-labs/core": "*",
@@ -19,6 +21,9 @@
     "@niwa-labs/plan": "*",
     "@niwa-labs/plugin": "*",
     "@niwa-labs/script": "*",
+    "@niwa-labs/surface": "*",
+    "@niwa-labs/ui": "*",
+    "@niwa-labs/ui-kit": "*",
     "@niwa-labs/upstream-map": "*",
     "@niwa-labs/watch": "*",
     "@niwa-labs/workflow": "*",
@@ -26,6 +31,14 @@
   },
   "devDependencies": {
     "@niwa-labs/sessions": "*",
-    "@niwa-labs/testing": "*"
+    "@niwa-labs/testing": "*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
