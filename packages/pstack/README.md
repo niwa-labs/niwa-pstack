@@ -96,9 +96,47 @@ to a previously accepted variant, which Niwa does not register again as a candid
   session through the SDK. It grants that worktree's project writes and adds only the configured forge hosts covered by
   the run's grant.
 - `reviewer` judges review threads.
-- `verifier` re-runs the gates and shows the behaviour live. It must run on another harness than the author, and it
-  attests its verdicts under its own name.
+- `verifier` re-runs the gates and shows the behaviour live. It attests verdicts under its own name.
 - `judge` grades an evaluation. It is of another vendor than the candidates.
+
+### Routing by task
+
+Entry and playbooks accept optional `complexity` (trivial, standard, hard), `risk` (low, medium, high)
+and `budget` (small, medium, large). Defaults are standard, medium and medium. The caller sets the budget.
+Entry forwards these fields to children. The lead cannot override them through `more`.
+
+Keep the existing `roles` for static assignments. For dynamic routing, give Sessions and pstack the same
+map from `defineProfiles`. Return a profile key or a flat seat. TypeScript checks the keys against the map.
+
+```ts
+import { defineProfiles } from "@niwa-labs/sessions";
+
+const profiles = defineProfiles({
+  writer: { description: "Implementation", harness: "codex", vendor: "openai" },
+  reader: { description: "Independent review", harness: "claude", vendor: "anthropic" },
+  quick: { description: "Short questions", harness: "ncode-flash", vendor: "minimax" },
+});
+
+pstack({
+  bind, forge, roles, profiles,
+  route(ctx) {
+    if (ctx.role === "author") return "writer";
+    if (ctx.role === "lead" && (ctx.complexity === "trivial" || ctx.budget === "small")) return "quick";
+    return ctx.authorVendor === "anthropic" ? "writer" : "reader";
+  },
+});
+```
+
+Routing runs in host code before the first session. It receives the playbook, one-based attempt, task
+fields and role. The author is selected first, so subsequent choices can use `authorVendor`. Panels
+use the assigned seats for their requested roles. One `pstack.seat` journal record pins the whole set
+for each run, playbook and attempt. A replan can select a new set. Follow-up turns in an open session
+keep its original seat.
+
+Reviewer and verifier vendors must differ from the author's when declared. Legacy flat roles without
+vendor metadata retain the verifier installation check. High risk requires explicit, distinct author
+and verifier vendors. Keep sandbox settings out of named profiles. The workflow supplies the box
+after `pstack.author.options` validates the assignment and worktree.
 
 ## Playbooks
 

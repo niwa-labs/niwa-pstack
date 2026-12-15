@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { authorOptions, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { authorOptions, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/pause-safely.json";
 
@@ -34,11 +34,11 @@ export default workflow(
       run: z.string().min(1).optional().describe("The run to pause at a safe boundary with its descendants"),
     }),
     output: z.discriminatedUnion("status", [paused, z.strictObject({ status: z.literal("pending"), run: z.string(), why: z.string() })]),
-    uses: ["session.start.*", "pstack.roles", "pstack.author.options", "session.ask", "session.end", "workflow.pause", "proc.run@{worktrees}/*"],
+    uses: ["session.start.*", "pstack.seat", "pstack.author.options", "session.ask", "session.end", "workflow.pause", "proc.run@{worktrees}/*"],
     emits: [Checkpoint],
     phases: [{ title: "Checkpoint", detail: "A wip commit and the resume note" }],
   },
-  async ({ task, worktree, run }, niwa) => withClient(niwa, async () => {
+  async ({ task, worktree, run, complexity, risk, budget }, niwa) => withTask(niwa, "pause-safely", { complexity, risk, budget }, async () => {
     niwa.phase("Checkpoint");
     if (run !== undefined) {
       let state: { state: string; manualPause?: { state: string } };

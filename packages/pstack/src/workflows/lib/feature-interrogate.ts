@@ -6,7 +6,7 @@ import { commandSchema, decisionProbe } from "./decision-probe.ts";
 import { gitOut } from "./git.ts";
 import { zod } from "./inputs.ts";
 import type { LaneOpts } from "./lane.ts";
-import { api, authorOptions, seatOptions, stepTag } from "./script.ts";
+import { api, authorOptions, stepTag } from "./script.ts";
 import type { Seat } from "./script.ts";
 import { brief } from "./texts.ts";
 
@@ -51,9 +51,9 @@ export async function interrogate(
       if (wt.baseSha !== initial.sha) throw new Error("The adversary checkout does not match its candidate");
       const checkouts = entries.map(([candidate, artifact]) => ({ candidate, sha: artifact.sha }));
       const key = "adversary-" + (index + 1);
-      const { model: _authorModel, effort: _authorEffort, ...settings } = await authorOptions(key, wt.path);
+      const settings = await authorOptions(key, wt.path, { selected: seat });
       const found = await api().ask({
-        ...settings, ...seatOptions(seat), mode: "full", worktree: undefined,
+        ...settings, mode: "full", worktree: undefined,
         box: { only: ["project", "toolchains"] }, visible: [], key,
         schema: z.strictObject({ findings: z.array(finding).max(12) }),
       }, brief(stepTag("feature", "interrogate"), opts.playbook, opts.task, [

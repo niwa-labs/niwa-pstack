@@ -6,6 +6,7 @@ import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
+import { independent } from "../../independence.ts";
 import { changedSchema, frame, titleOf } from "./change.ts";
 import { deliverDecision } from "./decision-delivery.ts";
 import { commandSchema, decisionProbe } from "./decision-probe.ts";
@@ -13,7 +14,7 @@ import { ancestor, commitId, localArtifact } from "./feature-artifacts.ts";
 import { interrogate } from "./feature-interrogate.ts";
 import { gitOut } from "./git.ts";
 import { playbookInput } from "./inputs.ts";
-import { api, roles, seatOptions, stepTag, withClient } from "./script.ts";
+import { api, roles, seatOptions, stepTag, taskProfile, withAttempt, withTask } from "./script.ts";
 import type { Seat } from "./script.ts";
 import { brief } from "./texts.ts";
 import text from "../texts/feature.json";
@@ -70,10 +71,10 @@ export const input = playbookInput();
 export const output = changedSchema().extend({ framed });
 
 export async function run(args: Z.output<typeof input>, niwa?: ScriptClient, evidence: string[] = []) {
-  return withClient(niwa, async () => {
+  return withTask(niwa, "feature", args, async () => {
     let revise: string | undefined;
     for (let round = 1; ; round++) {
-      const attempt = () => runRound(args, revise === undefined ? evidence : [...evidence, revise]);
+      const attempt = () => withAttempt(round, () => runRound(args, revise === undefined ? evidence : [...evidence, revise]));
       const result = await (round === 1 ? attempt() : api().scope(`feature-replan-${round}`, undefined, attempt));
       if (result.kind === "done") return result.value;
       revise = "The lead reopened the design. Address this outstanding decision: " + result.why;
@@ -110,7 +111,7 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
   let integration: string[] = [];
   let artifacts: Array<{ sha: string; path: string }> = [];
   let dropouts: Array<{ candidate: Z.output<typeof candidateId>; why: string }> = [];
-  let candidateHarness: string | undefined;
+  let candidateSeat: Seat | undefined;
   let synthesis: Z.output<typeof framed.shape.synthesis>;
   let chosen: Z.output<typeof design>;
   let review: string | undefined;
@@ -167,7 +168,7 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
       }));
       const judgeRoles = initial.arena?.judges ?? ["judge", "reviewer", "verifier"] as const;
       const judges = judgeRoles.map((name) => seats[name]).filter((seat): seat is Seat => seat !== undefined &&
-        seat.harness !== seats.lead.harness && (seat.vendor === undefined || seats.lead.vendor === undefined || seat.vendor !== seats.lead.vendor));
+        independent(seat, seats.lead));
       const common = await makeWorktree({ repo: repo.local, base, description: "Feature arena pinned base" });
       if (!commitId.test(common.baseSha)) throw new Error("Arena has no pinned Git base");
       const directions = [
@@ -250,7 +251,7 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
       startAt = winner.sha;
       synthesis = { ...(judged === undefined ? {} : { recommended: judged.pick }), selected: pick, base: winner.sha, why: accepted.resolution };
       required = [startAt];
-      candidateHarness = runners.find(({ id }) => id === pick)?.seat?.harness;
+      candidateSeat = runners.find(({ id }) => id === pick)?.seat;
       integration = [
         `The lead selected ${startAt}, already checked out on this branch. Preserve it in history and implement the approved synthesis before publishing.`,
         "Synthesis decision: " + accepted.resolution,
@@ -288,10 +289,11 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
   };
   startAt ??= (await makeWorktree({ repo: repo.local, base, description: "Feature implementation baseline" })).baseSha;
   const verifier = [seats.verifier, seats.reviewer, seats.judge].find((seat) =>
-    seat !== undefined && seat.harness !== seats.author.harness && seat.harness !== candidateHarness);
+    seat !== undefined && independent(seat, seats.author) && (!candidateSeat || independent(seat, candidateSeat)) &&
+    (taskProfile().risk !== "high" || (!!seat.vendor && (!candidateSeat || !!candidateSeat.vendor))));
   if (verifier === undefined) throw new Error("No independent verifier is configured for the integrated feature");
   let integrated = await localArtifact("integrate", {
-    ...lane, seat: seats.author, startAt, directions: opts.extra, allowUnchanged: candidateHarness !== undefined,
+    ...lane, seat: seats.author, startAt, directions: opts.extra, allowUnchanged: candidateSeat !== undefined,
   });
   for (const [index, sha] of required.entries()) {
     await ancestor(`integrated-${index}`, integrated.path, sha, integrated.sha);

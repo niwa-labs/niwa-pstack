@@ -11,6 +11,7 @@ import { connect } from "@niwa-labs/testing";
 import { UNGATED, gatedOf, scriptOf } from "../src/catalog.ts";
 import { goDigest, goSubject } from "../src/policy.ts";
 import { pstackPrBind } from "../src/pr-binding.ts";
+import { pstackSeat } from "../src/routing.ts";
 import { pstackAuthorOptions } from "../src/records.ts";
 import { FORGE_HOST, builtins, claimAsked, defaultAnswers, pstackHost, recordsOf, registeredAll } from "./support.ts";
 import type { Answers, PstackHost, PstackHostOptions } from "./support.ts";
@@ -82,7 +83,8 @@ test("the author is started boxed to its own worktree and the forge, and a place
   expect(made.harnesses.lookup(ref ?? "")[1]).toMatchObject({ ended: true, visible: tools });
 
   const before = made.harnesses.sessions.size;
-  await expect(made.host.call(pstackAuthorOptions, { place: made.repo })).rejects.toThrow("is not one of niwa's worktrees");
+  const { seatId } = await made.host.call(pstackSeat, { playbook: "feature", attempt: 1 });
+  await expect(made.host.call(pstackAuthorOptions, { seatId, place: made.repo })).rejects.toThrow("is not one of niwa's worktrees");
   expect(made.harnesses.sessions.size).toBe(before);
 }, 240_000);
 
@@ -94,10 +96,11 @@ test("checked author settings add only the forge network the caller can grant", 
     ["local", [], ["project"]],
     ["publish", [`box.net@${FORGE_HOST}`], ["project", { net: FORGE_HOST }]],
   ] as const) {
-    const token = made.host.issueToken(principalOf("client", label), { grant: grant([pstackAuthorOptions.name, ...rule]) });
+    const token = made.host.issueToken(principalOf("client", label), { grant: grant([pstackSeat.name, pstackAuthorOptions.name, ...rule]) });
     const client = await connect({ home: made.home, id: label, token });
     try {
-      expect(await client.call(pstackAuthorOptions, { place: path })).toEqual({ harness: "author", cwd: path, box: { allow: [...allow] } });
+      const { seatId } = await client.call(pstackSeat, { playbook: "feature", attempt: 1 });
+      expect(await client.call(pstackAuthorOptions, { seatId, place: path })).toEqual({ cwd: path, box: { allow: [...allow] } });
       expect(made.harnesses.sessions.size).toBe(0);
     } finally {
       await client.close();

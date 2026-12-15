@@ -5,7 +5,6 @@
 
 import { action, coveringRule } from "@niwa-labs/core";
 import type { ActionRef } from "@niwa-labs/core";
-import { blocksOf } from "@niwa-labs/harness/options";
 import { AGENT, BUILTIN_WORKFLOW, plugin } from "@niwa-labs/plugin";
 import type { Plugin } from "@niwa-labs/plugin";
 import { GLANCE_SLICE, SURFACE_SOURCE, UI_MODULE } from "@niwa-labs/surface/contract";
@@ -18,13 +17,15 @@ import { BENNY_PORTS, PORT_ACTIONS } from "./ports.ts";
 import { BennyReported, bennyReport, pstackAuthorOptions, pstackRoles } from "./records.ts";
 import { registerPrBindings } from "./pr-binding.ts";
 import { registerResearch } from "./research-actions.ts";
-import { AUTHOR_FIELDS, Roles } from "./roles.ts";
+import { registerSeats } from "./routing.ts";
+import type { PstackProfiles, Routing } from "./routing.ts";
+import { Roles } from "./roles.ts";
 import { createPstackSurface } from "./surface.ts";
 import { upstreamActions } from "./upstream-actions.ts";
 import type { RolesInput } from "./roles.ts";
 
 /** What the pstack plugin is given. */
-export interface PstackOptions {
+export interface PstackOptions<P extends PstackProfiles = PstackProfiles> extends Routing<P> {
   /** The seats of the lead, the author, the reviewer, the verifier and the judge. */
   readonly roles: RolesInput;
   /** Feature research contributions, run in this order. Names must be unique. */
@@ -62,7 +63,7 @@ const BENNY_PROMPT = [
 ].join("\n");
 
 /** The pstack plugin. It needs the sessions and git modules before it and the workflow module after it. */
-export function pstackPlugin(options: PstackOptions): Plugin {
+export function pstackPlugin<P extends PstackProfiles = {}>(options: PstackOptions<P>): Plugin {
   const roles = Roles.parse(options.roles);
   const forges = [...(options.forges ?? [])];
   const research = researchSettings(options.extensions ?? []);
@@ -97,6 +98,7 @@ export function pstackPlugin(options: PstackOptions): Plugin {
     api.offer(UI_MODULE, surface.uiModule);
     if (withResearch) registerResearch(api, research);
     registerPrBindings(api);
+    const assignedAuthor = registerSeats(api, roles, options);
     for (const one of upstreamActions(() => api.home())) api.action(one);
     api.action(action(pstackRoles, { recovery: "repeat", effect: "read", world: "niwa", run: () => roles }));
     const benny = options.benny;
@@ -147,18 +149,11 @@ export function pstackPlugin(options: PstackOptions): Plugin {
         effect: "read",
         world: "local",
         run(input, ctx) {
+          const author = assignedAuthor(input.seatId, ctx.caller);
           const rights = api.rights(ctx.caller);
           const reachable = rights === "unlimited" ? forges : forges.filter((host) => coveringRule(rights, `box.net@${host}`) !== undefined);
-          const { author } = roles;
           const launch = authorLaunch(author, input.place, worktreesOf(api.home()), reachable);
-          return {
-            ...blocksOf(author, AUTHOR_FIELDS),
-            harness: author.harness,
-            cwd: launch.place,
-            box: launch.box,
-            ...(author.model === undefined ? {} : { model: author.model }),
-            ...(author.effort === undefined ? {} : { effort: author.effort }),
-          };
+          return { cwd: launch.place, box: launch.box };
         },
       }),
     );

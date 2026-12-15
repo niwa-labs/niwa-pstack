@@ -110,7 +110,7 @@ export async function runMeasuredClimb(opts: {
   });
   if (!reference) return finish("The frozen harness did not calibrate on contrasting workloads with a green gate and a real profile");
 
-  const seats = await roles();
+  let winningAttempt = 1;
   const candidate = z.strictObject({ hypothesis: z.string().trim().min(1).max(2000), simplification: z.boolean() });
   const plans = z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("attempts"), hypotheses: z.array(candidate).min(1).max(6) }),
@@ -121,7 +121,7 @@ export async function runMeasuredClimb(opts: {
   while (rows.length < max && !(rows.length >= min && reached())) {
     const first = rows.length + 1;
     if (rows.length && opts.wake) await waitForClimb(opts.wake, repo, first);
-    const plan = await frame(text, { task, repo, roles: seats, schema: plans, key: `hypotheses-${first}`, ask: [
+    const plan = await frame(text, { task, repo, roles: await roles(first), schema: plans, key: `hypotheses-${first}`, ask: [
       `Ground one mechanism per attempt in the architecture and ${workload.limiter}. Order performance hypotheses by remove, reuse, reduce, defer, hide, parallelize, cheapen. Send independent hypotheses together. Do not combine changes that depend on each other.`,
       `Best ${best}, target ${target}, decision log ${ledgerPath}. Pivot category after repeated rejects. Stop if the remaining ideas are marginal and say what you would try next.`,
       JSON.stringify(rows),
@@ -134,7 +134,7 @@ export async function runMeasuredClimb(opts: {
       async ({ idea, attempt }) => {
         const key = `climb-${attempt}`;
         const wt = await makeWorktree({ repo: repo.local, base: parent, description: `Improve workload approach ${attempt}` });
-        const author = await localAuthor(key, wt);
+        const author = await localAuthor(key, wt, false, attempt);
         try {
           await author.ask(brief(stepTag("hillclimb", "attempt"), text, task, [
             idea.hypothesis, "Make one focused commit. Preserve the frozen benchmark and regression gate.",
@@ -187,6 +187,7 @@ export async function runMeasuredClimb(opts: {
       selected.row.note = selected.improved ? "Measured improvement with green regression gate" : "Simplification held the metric with green regression gate";
       winner = selected.build.wt;
       lastAuthor = selected.build.author;
+      winningAttempt = selected.row.attempt;
       head = selected.build.sha;
       best = selected.row.after;
     }
@@ -194,9 +195,9 @@ export async function runMeasuredClimb(opts: {
     if (rows.length >= min && reached()) why = "The target and attempt floor were met";
   }
   if (opts.publish && lastAuthor) {
-    await publishVerified("climb-publish", winner, head);
+    await publishVerified("climb-publish", winner, head, winningAttempt);
     const done = await deliverBuilt("climb", {
-      playbook: text, repo, base, worktrees, roles: seats, task, title: titleOf(task),
+      playbook: text, repo, base, worktrees, roles: await roles(winningAttempt), task, title: titleOf(task),
       prEvidence: `${reference.median} to ${best} ${workload.unit}. Decision log: ${ledgerPath} (${artifactName(ledger)}).`,
       verification: [`Re-run ${metric} on ${workload.surface} via ${workload.driver}`, `Run the unchanged gate ${workload.gate}`],
     }, { wt: winner, sha: head, author: lastAuthor, summary: rows.filter((one) => one.verdict === "kept").map((one) => one.hypothesis).join("\n") });

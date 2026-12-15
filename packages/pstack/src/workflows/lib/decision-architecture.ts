@@ -1,5 +1,6 @@
 import { isFatal } from "@niwa-labs/flow";
 
+import { independent } from "../../independence.ts";
 import { zod } from "./inputs.ts";
 import { api, seatOptions, stepTag } from "./script.ts";
 import type { Roles } from "./script.ts";
@@ -52,8 +53,7 @@ export async function compareArchitecture(opts: {
   let judge: ReturnType<typeof scorecard.parse> | undefined;
   const pool = [seats.judge, seats.reviewer, seats.verifier];
   for (const [index, seat] of pool.entries()) {
-    if (seat === undefined || seat.harness === seats.lead.harness ||
-      (seat.vendor !== undefined && seat.vendor === seats.lead.vendor)) continue;
+    if (seat === undefined || !independent(seat, seats.lead)) continue;
     try {
       judge = await api().ask({
         ...seatOptions(seat), mode: "ask", cwd, visible: [], key: "architecture-judge-" + (index + 1), schema: scorecard,

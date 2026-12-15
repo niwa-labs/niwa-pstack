@@ -8,7 +8,7 @@ import { gitRun } from "./lib/git.ts";
 import { currentPlan, goFound } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { openNodes } from "./lib/plan.ts";
-import { api, forgeRepo, roles, withClient } from "./lib/script.ts";
+import { api, forgeRepo, roles, withTask } from "./lib/script.ts";
 import { ship } from "./lib/ship.ts";
 import type { Shipped } from "./lib/ship.ts";
 import text from "./texts/autopilot-full.json";
@@ -37,7 +37,7 @@ export default workflow(
       nodes: z.array(row),
     }),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "pstack.author.options",
       "box.net@{repo.host}",
@@ -65,7 +65,7 @@ export default workflow(
       { title: "Land", detail: "Each verified node lands under the merge policy" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, method }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, plan: of, method, complexity, risk, budget }, niwa) => withTask(niwa, "autopilot-full", { complexity, risk, budget }, async () => {
     const seats = await roles();
     const target = forgeRepo(repo);
     const change = `${target.host}/${target.path}`;

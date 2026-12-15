@@ -6,7 +6,29 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ScriptApi, ScriptClient, ScriptHarnessBlocks, ScriptSession, SessionOptions } from "@niwa-labs/script";
+import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/script";
+
+import { taskFieldsOf, type PstackTaskProfile as TaskProfile } from "../../task-profile.ts";
+
+const TASK = new AsyncLocalStorage<{
+  playbook: string;
+  profile: TaskProfile;
+  attempt: number;
+  assignments: Map<number, Promise<Assignment>>;
+}>();
+
+export function withTask<T>(niwa: ScriptClient | undefined, playbook: string, input: TaskProfile, fn: () => T): T {
+  const profile = taskFieldsOf(input);
+  return withClient(niwa, () => TASK.run({ playbook, profile, attempt: 1, assignments: new Map() }, fn));
+}
+
+export function withAttempt<T>(attempt: number, fn: () => T): T {
+  const task = TASK.getStore();
+  if (!task) throw new Error("Missing pstack task");
+  return TASK.run({ ...task, attempt }, fn);
+}
+
+export const taskProfile = (): TaskProfile => TASK.getStore()?.profile ?? {};
 
 const CLIENT = new AsyncLocalStorage<ScriptClient>();
 
@@ -55,14 +77,15 @@ export const prSubject = (repo: Repo | { host: string; path: string }, number: n
 export type SessionAddress = ScriptSession["address"];
 
 /** A seat of a role, as the options of a workflow session. */
-export interface Seat extends ScriptHarnessBlocks {
+type SeatLaunch = Omit<SessionOptions, "box" | "key" | "label" | "visible" | "tools" | "mode" | "cwd" | "stuckAfter" | "worktree">;
+export interface Seat extends SeatLaunch {
   harness: string;
   vendor?: string;
   model?: string;
   effort?: string;
 }
 
-const SEAT_FIELDS = new Set(["harness", "vendor", "model", "effort", "box"]);
+const SEAT_FIELDS = new Set(["harness", "vendor", "model", "effort", "box", "profile"]);
 
 function seatBlocksOf(seat: Seat): Record<string, Readonly<Record<string, unknown>>> {
   const blocks: Record<string, Readonly<Record<string, unknown>>> = {};
@@ -75,7 +98,7 @@ function seatBlocksOf(seat: Seat): Record<string, Readonly<Record<string, unknow
   return blocks;
 }
 
-/** The roles, as `pstack.roles` answers them. */
+/** The roles pinned together by pstack.seat. */
 export interface Roles {
   lead: Seat;
   author: Seat & { box: true };
@@ -84,13 +107,26 @@ export interface Roles {
   judge?: Seat;
 }
 
-/** The roles the owner gave pstack. */
-export async function roles(): Promise<Roles> {
-  return (await api().call("pstack.roles", {}, { key: "roles" })) as Roles;
+type Assignment = Roles & { seatId: string };
+
+/** A single durable snapshot keeps all panels and the author on the same routing policy. */
+export function roles(attempt?: number): Promise<Assignment> {
+  const task = TASK.getStore();
+  if (!task) throw new Error("Missing pstack task");
+  const number = attempt ?? task.attempt;
+  let assignment = task.assignments.get(number);
+  if (!assignment) {
+    assignment = api().call("pstack.seat", {
+      playbook: task.playbook, ...task.profile, attempt: number,
+    }, { key: number === 1 ? "roles" : "roles-" + number }) as Promise<Assignment>;
+    task.assignments.set(number, assignment);
+  }
+  return assignment;
 }
 
-/** The launch options for a seat. */
-export function seatOptions(seat: Seat): Pick<SessionOptions, "harness" | "model" | "effort"> & ScriptHarnessBlocks {
+/** A named profile supplies its own model, effort and harness blocks. */
+export function seatOptions(seat: Seat): SeatLaunch {
+  if (seat.profile) return { harness: seat.harness, profile: seat.profile };
   return {
     ...seatBlocksOf(seat),
     harness: seat.harness,
@@ -103,10 +139,15 @@ export function seatOptions(seat: Seat): Pick<SessionOptions, "harness" | "model
 export const HELPER_ACTIONS = ["harness.list", "session.start", "session.ask", "session.end"];
 
 /** The checked session settings for the author seat in a worktree. */
-export async function authorOptions(key: string, place: string, helpers = false): Promise<SessionOptions> {
-  const settings = (await api().call("pstack.author.options", { place }, { key: `${key}-options` })) as SessionOptions & { harness: string };
+export async function authorOptions(
+  key: string, place: string, { helpers, selected, attempt }: { helpers?: boolean; selected?: Seat; attempt?: number } = {},
+): Promise<SessionOptions> {
+  const { author, seatId } = await roles(attempt);
+  const seat = selected ?? author;
+  const { cwd, box } = await api().call("pstack.author.options", { seatId, place }, { key: `${key}-options` }) as SessionOptions;
+  const settings = { ...seatOptions(seat), cwd, box };
   if (!helpers) return settings;
-  const visible = HELPER_ACTIONS.map((action) => action === "session.start" ? `session.start@${settings.harness}` : action);
+  const visible = HELPER_ACTIONS.map((action) => action === "session.start" ? `session.start@${seat.harness}` : action);
   return { ...settings, visible };
 }
 

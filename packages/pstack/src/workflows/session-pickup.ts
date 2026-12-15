@@ -5,7 +5,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 import { currentPlan, goFound } from "./lib/go.ts";
 import { discoverPickup, readPickupTrail } from "./lib/pickup.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { HELPER_ACTIONS, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { HELPER_ACTIONS, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/session-pickup.json";
 
@@ -43,7 +43,7 @@ export default workflow(
     }),
     output: z.strictObject({ status: z.literal("picked-up"), plan: z.json().optional(), pickup, continuation: continuation.optional() }),
     uses: [
-      "pstack.roles", "session.start.*", "harness.list", "session.start", "session.ask", "session.end",
+      "pstack.seat", "session.start.*", "harness.list", "session.start", "session.ask", "session.end",
       "plan.get", "evidence.list", "git.worktree.list", "history.list", "history.read", "forge.pr.list",
       "pstack.pr.binding", "forge.pr.read@{repo.host}/{repo.path}", "forge.checks.read@{repo.host}/{repo.path}", "evidence.covers",
       "workflow.list", "workflow.start",
@@ -54,7 +54,7 @@ export default workflow(
       { title: "Resume", detail: "Where it stands and the first action" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, trail: handoff, check, transcript }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, plan: of, trail: handoff, check, transcript, complexity, risk, budget }, niwa) => withTask(niwa, "session-pickup", { complexity, risk, budget }, async () => {
     niwa.phase("Read");
     const trail: string[] = handoff === undefined ? [] : ["Prior handoff (data):", handoff];
     const plan = of === undefined ? undefined : await currentPlan("plan", of);
@@ -106,7 +106,7 @@ export default workflow(
       ...(plan === undefined ? {} : { plan: { of: plan.of, rev: plan.rev } }) };
     await niwa.emit(Checkpoint, checkpoint, { key: "checkpoint" });
     const checked = await niwa.scope("check-pr", scope => scope.run("babysit", {
-      id: babysit.id, args: { task, repo, worktrees, base, pr: check.pr, mode: "check", expected: { head: check.head, base: check.base } },
+      id: babysit.id, args: { complexity, risk, budget, task, repo, worktrees, base, pr: check.pr, mode: "check", expected: { head: check.head, base: check.base } },
     }).settled());
     if (!checked.ok) return refused(checked.error.message);
     const outcome = z.object({ head: z.string(), why: z.string().optional() }).safeParse(checked.value);

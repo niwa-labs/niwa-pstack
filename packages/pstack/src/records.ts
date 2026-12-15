@@ -3,10 +3,11 @@
  */
 
 import { actionRef, record } from "@niwa-labs/core";
-import { withBlocks } from "@niwa-labs/harness/options";
 import { z } from "zod";
 
 import { Roles } from "./roles.ts";
+
+export { pstackSeat } from "./routing.ts";
 
 /** The roles the owner gave pstack, as its scripts read them. */
 export const pstackRoles = actionRef("pstack.roles", {
@@ -18,19 +19,16 @@ export const pstackRoles = actionRef("pstack.roles", {
 /** A session's address, as evidence binds it when the session attests. */
 export const SessionAddress = z.strictObject({ kind: z.literal("session"), harness: z.string().min(1), id: z.string().min(1) });
 
-const AuthorOptionsFields = z.object({
-  harness: z.string().min(1),
+const AuthorOptionsFields = z.strictObject({
   cwd: z.string().min(1),
-  model: z.string().optional(),
-  effort: z.string().optional(),
   box: z.strictObject({ allow: z.array(z.union([z.literal("project"), z.strictObject({ net: z.string().min(1) })])) }),
 });
 
 /** Checked author seat and box settings for a workflow session. */
 export const pstackAuthorOptions = actionRef("pstack.author.options", {
-  description: "Validate an author worktree and return its session launch settings and forge network sandbox allowlist.",
-  input: z.strictObject({ place: z.string().min(1).describe("Author worktree path") }),
-  output: withBlocks(AuthorOptionsFields),
+  description: "Validate a pinned assignment and worktree, then return the real path and sandbox allowlist.",
+  input: z.strictObject({ seatId: z.string().min(1), place: z.string().min(1).describe("Author worktree path") }),
+  output: AuthorOptionsFields,
 });
 
 /** A repository, as Benny's records carry it: where the forge serves it, and the local clone. */

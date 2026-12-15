@@ -26,11 +26,11 @@ const MAPPING = "packages/pstack/upstream/mapping.json";
 
 /** A host whose repository holds a package folder that maps an upstream checkout, and the checkout. */
 async function synced(kinds: Parameters<typeof seedPackage>[3] = {}): Promise<{ made: PstackHost; up: { dir: string; commit: string } }> {
-  const made = await pstackHost({ benny: false });
+  const made = await pstackHost({ benny: false, onlyBuiltins: [SYNC] });
   hosts.push(made);
   const up = await upstreamCheckout();
   seedPackage(made.repo, up.dir, up.commit, kinds);
-  await registeredAll(made.host, gatedOf(false).length + UNGATED.length);
+  await registeredAll(made.host, 1);
   return { made, up };
 }
 

@@ -15,7 +15,7 @@ import type { Delivered } from "./lib/lane.ts";
 import { currentPlan } from "./lib/go.ts";
 import { pinPreparedHead } from "./lib/operations-restack.ts";
 import { openNodes } from "./lib/plan.ts";
-import { api, forgeRepo, roles, withClient } from "./lib/script.ts";
+import { api, forgeRepo, roles, withTask } from "./lib/script.ts";
 import { restack } from "./lib/trunk.ts";
 import text from "./texts/autopilot-stack.json";
 
@@ -57,7 +57,7 @@ export default workflow(
       }),
     ]),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "pstack.author.options",
       "box.net@{repo.host}",
@@ -82,7 +82,7 @@ export default workflow(
       { title: "Restack", detail: "The pull requests above a lower one carried onto its new head" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, restack: moved }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, plan: of, restack: moved, complexity, risk, budget }, niwa) => withTask(niwa, "autopilot-stack", { complexity, risk, budget }, async () => {
     if (moved !== undefined) {
       niwa.phase("Restack");
       const wt = await makeWorktree({ repo: repo.local, base, description: `restack above ${String(moved.lower)}` });

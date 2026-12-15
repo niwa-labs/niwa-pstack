@@ -7,7 +7,7 @@ import type { z as Z } from "zod";
 import { commandSchema } from "./lib/decision-probe.ts";
 import { evalControlsSchema, evalId, playbookInput } from "./lib/inputs.ts";
 import { capture } from "./lib/parity-proof.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/eval.json";
 
@@ -206,7 +206,7 @@ export default workflow(
       cells: z.array(cell),
       grades: z.array(grade),
     }),
-    uses: ["pstack.roles", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.remove", "history.read", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.remove", "history.read", "proc.run@{worktrees}/*"],
     phases: [
       { title: "Frame", detail: "Preregister checks, rubric, and organic tasks" },
       { title: "Run", detail: "Execute blinded trials and deterministic checks" },
@@ -214,7 +214,7 @@ export default workflow(
       { title: "Synthesize", detail: "Audit transcripts, verbosity, and recommend" },
     ],
   },
-  async ({ task, repo, worktrees, base, variants, control, trials = 1, pairwiseSwap = false, promoteThreshold, includeBlindedPairs = false }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, variants, control, trials = 1, pairwiseSwap = false, promoteThreshold, includeBlindedPairs = false, complexity, risk, budget }, niwa) => withTask(niwa, "eval", { complexity, risk, budget }, async () => {
     const seats = await roles();
     const names = Object.keys(variants).sort();
     if (control !== undefined && !names.includes(control)) {

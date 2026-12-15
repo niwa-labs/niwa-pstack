@@ -82,7 +82,7 @@ test("Feature reads back a durable report before framing, and an invalid answer 
     call: async (name: string, input: unknown, opts: { key?: string; label?: string }) => {
       const label = opts.key ?? opts.label ?? "";
       trace.push(label);
-      if (name === "pstack.roles") return ROLES;
+      if (name === "pstack.seat") return ROLES;
       const action = actions.get(name)!;
       const value = action.input.parse(input);
       if (name === "pstack.feature.research.report") {

@@ -5,6 +5,8 @@
 
 import type { ScriptApi } from "@niwa-labs/script";
 
+import { BUDGET, COMPLEXITY, RISK } from "../../task-profile.ts";
+
 /** The zod of the script. */
 export function zod(): ScriptApi["z"] {
   const found = (globalThis as unknown as { z?: ScriptApi["z"] }).z;
@@ -22,10 +24,20 @@ export function repoSchema() {
   });
 }
 
-/** What a playbook is started with: the task, the repository, where niwa keeps its worktrees, and the trunk. */
+/** Only the caller supplies routing constraints, including the spending tier. */
+export function taskFields() {
+  const z = zod();
+  return {
+    complexity: z.enum(COMPLEXITY).optional(),
+    risk: z.enum(RISK).optional(),
+    budget: z.enum(BUDGET).optional(),
+  };
+}
+
 export function playbookInput() {
   const z = zod();
   return z.strictObject({
+    ...taskFields(),
     task: z.string().min(1).max(4000),
     repo: repoSchema(),
     worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),

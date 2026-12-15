@@ -12,6 +12,8 @@ import { withBlocks } from "@niwa-labs/harness/options";
 import type { ScriptHarnessBlocks } from "@niwa-labs/script";
 import { z } from "zod";
 
+import { independent } from "./independence.ts";
+
 /** The options a role gives the sessions of its seat. */
 export const SeatFields = z.object({
   /** The harness installation the sessions run on. */
@@ -53,8 +55,10 @@ export const Roles = z
     judge: SeatRole.optional(),
   })
   .superRefine((roles, ctx) => {
-    if (roles.verifier.harness === roles.author.harness) {
-      ctx.addIssue({ code: "custom", path: ["verifier", "harness"], message: "the verifier runs on another harness than the author: a verdict counts only from one that did not write the code" });
+    for (const role of ["reviewer", "verifier"] as const) {
+      if (role === "reviewer" && (!roles.reviewer.vendor || !roles.author.vendor)) continue;
+      if (independent(roles.author, roles[role])) continue;
+      ctx.addIssue({ code: "custom", path: [role, "vendor"], message: `the ${role} must be independent of the author: a verdict counts only from one that did not write the code` });
     }
   });
 export type Roles = z.infer<typeof Roles>;

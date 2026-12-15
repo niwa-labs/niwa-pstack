@@ -11,7 +11,7 @@ import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { buildSwitcher, readScratchFile, scratchFileSchema } from "./lib/prototype-evidence.ts";
-import { authorOptions, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { authorOptions, roles, seatOptions, stepTag, taskProfile, withAttempt, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/prototype.json";
 
@@ -67,7 +67,7 @@ export default workflow(
       z.strictObject({ status: z.literal("no-decision"), why: z.string(), continuation: continuationResult.optional() }),
     ]),
     uses: [
-      "pstack.roles", "session.start.*", "session.ask", "session.end", "pstack.author.options", "git.worktree.create",
+      "pstack.seat", "session.start.*", "session.ask", "session.end", "pstack.author.options", "git.worktree.create",
       "proc.run@{worktrees}/*", "request.ask", "workflow.list", "workflow.start",
       "harness.list", "session.start", "box.net@{repo.host}", "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*", "forge.pr.read@{repo.host}/{repo.path}",
@@ -80,8 +80,8 @@ export default workflow(
       { title: "Recommend", detail: "The lead picks one" },
     ],
   },
-  async ({ task, repo, worktrees, base, handoff }, niwa) => withClient(niwa, async () => {
-    const seats = await roles();
+  async ({ task, repo, worktrees, base, handoff, complexity, risk, budget }, niwa) => withTask(niwa, "prototype", { complexity, risk, budget }, async () => {
+    let seats = await roles();
     niwa.phase("Scope");
     const scope = await niwa.ask(
       { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: scoped, key: "scope" },
@@ -92,7 +92,7 @@ export default workflow(
     );
     const handoffArgs = (evidence: string) => {
       const context = "\n\nPrototype evidence: " + evidence;
-      return { repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - context.length)) + context.slice(0, 4000) };
+      return { ...taskProfile(), repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - context.length)) + context.slice(0, 4000) };
     };
     const continueTo = async (route: Z.output<typeof continuation> | undefined, evidence: string): Promise<{ continuation?: Z.output<typeof continuationResult> }> => {
       if (handoff === false || route === undefined) return {};
@@ -219,7 +219,10 @@ export default workflow(
     };
     niwa.phase("Build");
     for (let round = 1; ; round++) {
-      const result = await niwa.scope(`prototype-round-${round}`, undefined, () => buildRound(variants, prior));
+      const result = await niwa.scope(`prototype-round-${round}`, undefined, () => withAttempt(round, async () => {
+        if (round > 1) seats = await roles();
+        return buildRound(variants, prior);
+      }));
       const picked = result.recommendation;
       switch (picked.kind) {
         case "pick": {

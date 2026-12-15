@@ -13,7 +13,7 @@ export default workflow(
     input,
     output,
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "harness.list",
       "session.start",

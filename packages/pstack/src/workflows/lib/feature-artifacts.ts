@@ -3,7 +3,7 @@ import { makeWorktree } from "@niwa-labs/flow-code";
 import { gitOut, gitRun } from "./git.ts";
 import { zod } from "./inputs.ts";
 import type { Built, LaneOpts } from "./lane.ts";
-import { api, authorOptions, seatOptions, stepTag } from "./script.ts";
+import { api, authorOptions, stepTag } from "./script.ts";
 import type { Seat } from "./script.ts";
 import { brief } from "./texts.ts";
 
@@ -21,10 +21,10 @@ export async function localArtifact(key: string, opts: LaneOpts & {
 }) {
   const z = zod();
   const wt = await makeWorktree({ repo: opts.repo.local, base: opts.startAt, description: `${opts.playbook.title}: ${key}` });
-  const { model: _authorModel, effort: _authorEffort, ...settings } = await authorOptions(key, wt.path);
+  const settings = await authorOptions(key, wt.path, { selected: opts.seat });
   if (wt.baseSha !== opts.startAt) throw new Error(`Unexpected base in artifact worktree ${wt.path}`);
   const worker = await api().sessions.open({
-    ...settings, ...seatOptions(opts.seat),
+    ...settings,
     box: { only: ["project", "toolchains"] }, visible: [], key,
   });
   let result;

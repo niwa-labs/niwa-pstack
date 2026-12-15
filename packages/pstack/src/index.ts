@@ -37,6 +37,9 @@ export {
   bennyTrackerLinkPr,
 } from "./ports.ts";
 export type { PortOffer } from "./ports.ts";
+export type { PstackTaskProfile } from "./task-profile.ts";
+export { pstackSeat } from "./routing.ts";
+export type { PstackRouteContext, PstackProfiles } from "./routing.ts";
 export { pstackPlugin } from "./plugin.ts";
 export type { BennyOptions, PstackOptions } from "./plugin.ts";
 export { BennyReported, SessionAddress, bennyReport, pstackAuthorOptions, pstackRoles } from "./records.ts";

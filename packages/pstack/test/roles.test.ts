@@ -1,5 +1,5 @@
 // The roles: the author writes only in a box, a verdict counts only from a seat that did not write the code,
-// and every seat carries optional harness-kind option blocks through roles, seatOptions, and pstack.author.options.
+// and every seat carries optional harness-kind option blocks through roles and seatOptions.
 
 import { expect, test } from "bun:test";
 import { mkdirSync, realpathSync } from "node:fs";
@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createNiwa, plugin, tempHome } from "@niwa-labs/testing";
 
 import { pstackPlugin } from "../src/plugin.ts";
+import { pstackSeat } from "../src/routing.ts";
 import { pstackAuthorOptions, pstackRoles } from "../src/records.ts";
 import { Roles } from "../src/roles.ts";
 import type { RolesInput } from "../src/roles.ts";
@@ -89,7 +90,7 @@ test("seatOptions forwards harness option blocks while stripping role-only field
   });
 });
 
-test("pstack.roles and pstack.author.options forward harness option blocks", async () => {
+test("the assignment keeps harness blocks separate from sandbox preparation", async () => {
   const home = await tempHome();
   const niwa = createNiwa({ home: home.path });
   const roles: RolesInput = {
@@ -114,14 +115,12 @@ test("pstack.roles and pstack.author.options forward harness option blocks", asy
       ncode: { preset: "coder", ptc: false },
     });
 
-    const authorOpts = await niwa.call(pstackAuthorOptions, { place: wt });
+    const pinned = await niwa.call(pstackSeat, { playbook: "feature", attempt: 1 });
+    expect(pinned.author).toEqual(servedRoles.author);
+    const authorOpts = await niwa.call(pstackAuthorOptions, { seatId: pinned.seatId, place: wt });
     expect(authorOpts).toEqual({
-      harness: "author",
       cwd: wt,
-      model: "m-author",
-      effort: "medium",
       box: { allow: ["project", { net: "gitlab.example.com" }] },
-      ncode: { preset: "coder", ptc: false },
     });
   } finally {
     await niwa.close();

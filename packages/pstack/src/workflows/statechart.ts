@@ -4,7 +4,7 @@
 import type { ScriptApi } from "@niwa-labs/script";
 
 import { playbookInput, statechartFieldsSchema } from "./lib/inputs.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/statechart.json";
 
@@ -72,14 +72,14 @@ export default workflow(
       report: z.string(),
       regenerateCommand: z.string(),
     }),
-    uses: ["pstack.roles", "session.start.*", "proc.run@{repo.local}"],
+    uses: ["pstack.seat", "session.start.*", "proc.run@{repo.local}"],
     phases: [
       { title: "Frame", detail: "Resolve TLA+ or Lean 4 mode, toolchain rules, and invariants" },
       { title: "Check", detail: "Check model or elaborate Lean 4 proof and build Mermaid charts" },
       { title: "Report", detail: "Enforce soundness rules and return charts and audit findings" },
     ],
   },
-  async ({ task, repo, mode = "auto", file, theorem, tactics = false, config, view }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, mode = "auto", file, theorem, tactics = false, config, view, complexity, risk, budget }, niwa) => withTask(niwa, "statechart", { complexity, risk, budget }, async () => {
     const resolvedMode: "tla" | "lean" = mode !== "auto"
       ? mode
       : (file?.endsWith(".lean") || theorem !== undefined ? "lean" : "tla");

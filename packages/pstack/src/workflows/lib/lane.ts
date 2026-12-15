@@ -55,7 +55,7 @@ export async function build(key: string, opts: LaneOpts & { task: string; extra?
   opts.progress?.({ stage: "author", wt });
   const canDelegate = AUTHOR_CAN_DELEGATE.has(opts.playbook.name);
   const author = await api().sessions.open({
-    ...await authorOptions(`${key}-author`, wt.path, canDelegate),
+    ...await authorOptions(`${key}-author`, wt.path, { helpers: canDelegate }),
     key: `${key}-author`,
   });
   const done = await author.ask(

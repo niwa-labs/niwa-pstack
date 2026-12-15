@@ -10,7 +10,7 @@ import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { localArtifact } from "./lib/feature-artifacts.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { scratchFileSchema } from "./lib/prototype-evidence.ts";
-import { api, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { api, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { validateSkill } from "./lib/skill-validation.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/authoring-a-skill.json";
@@ -36,7 +36,7 @@ export default workflow(
     input: playbookInput(),
     output: changedSchema().extend({ framed, authoring: plan, receipts: z.array(z.string()) }),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "session.ask",
       "session.end",
@@ -58,7 +58,7 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "authoring-a-skill", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, schema: framed, ask: ["Name the skill, the decisions that shape its text, and how it is validated: frontmatter, referenced files, links."] });

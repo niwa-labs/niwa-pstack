@@ -9,7 +9,7 @@ import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { deliverDecision } from "./lib/decision-delivery.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { reshape } from "./lib/refactor-evidence.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, taskProfile, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/refactoring.json";
 
@@ -37,7 +37,7 @@ export default workflow(
       z.strictObject({ status: z.literal("stopped"), why: z.string(), framed, receipts: z.array(z.string()) }),
     ]),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "harness.list",
       "session.start",
@@ -64,7 +64,7 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async ({ task, repo, worktrees, base, figureItOut }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, figureItOut, complexity, risk, budget }, niwa) => withTask(niwa, "refactoring", { complexity, risk, budget }, async () => {
     const seats = await roles();
     const lane = { playbook: text, repo, base, worktrees, roles: seats, task };
     const execute = async (got: import("zod").z.output<typeof framed>, broad = false) => {
@@ -80,7 +80,7 @@ export default workflow(
     };
     const redirect = async ({ route, why, offer }: import("zod").z.output<typeof redirected>) => {
       const explanation = "\n\nRefactoring discovered: " + why;
-      const args = { repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - explanation.length)) + explanation.slice(0, 4000) };
+      const args = { ...taskProfile(), repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - explanation.length)) + explanation.slice(0, 4000) };
       const next = route === "feature" ? { playbook: "feature" as const, args }
         : { playbook: "refactoring" as const, args: { ...args, figureItOut: true } };
       const result = { status: "handoff" as const, route, why, next };

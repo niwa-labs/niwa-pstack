@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { playbookInput } from "./lib/inputs.ts";
 import { prBriefing } from "./lib/pr-briefing.ts";
-import { forgeRepo, roles, withClient } from "./lib/script.ts";
+import { forgeRepo, roles, withTask } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
@@ -20,13 +20,13 @@ export default workflow(
       number: z.number().int().positive().optional().describe("The pull request of the branch, when one is open: it is made ready and rewritten"),
     }),
     output: z.strictObject({ status: z.literal("opened"), pr: z.number(), head: z.string(), title: z.string(), body: z.string() }),
-    uses: ["pstack.roles", "session.start.*", "git.worktree.create", "git.worktree.get", "git.worktree.remove", "proc.run@{worktrees}/*", "forge.pr.read@{repo.host}/{repo.path}", "forge.pr.ensure@{repo.host}/{repo.path}/pr/*"],
+    uses: ["pstack.seat", "session.start.*", "git.worktree.create", "git.worktree.get", "git.worktree.remove", "proc.run@{worktrees}/*", "forge.pr.read@{repo.host}/{repo.path}", "forge.pr.ensure@{repo.host}/{repo.path}/pr/*"],
     phases: [
       { title: "Write", detail: "The title and the briefing from the branch" },
       { title: "Open", detail: "Ready for review, not a draft" },
     ],
   },
-  async ({ task, repo, base, branch, number }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, base, branch, number, complexity, risk, budget }, niwa) => withTask(niwa, "opening-a-pr", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Write");
     const wt = await makeWorktree({ repo: repo.local, base: branch, description: `Read ${branch} against ${base}` });

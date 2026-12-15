@@ -2,7 +2,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { forensicsSchema } from "./lib/forensics.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import { reduceTrace, traceCaptureSchema } from "./lib/trace-reduction.ts";
 import text from "./texts/trace-forensics.json";
@@ -30,10 +30,10 @@ export default workflow(
     description: "Read fixed captures for the cause of a symptom",
     input: playbookInput().extend({ trace: z.string().min(1).max(2000), paired: pairs.optional() }),
     output: forensicsSchema().extend({ evidence: evidenceSchema, handoff: z.strictObject({ playbook: route, task: z.string() }).nullable(), checkpoint: z.string() }),
-    uses: ["pstack.roles", "session.start.*", "session.ask", "session.end", "proc.run@{repo.local}"],
+    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "proc.run@{repo.local}"],
     phases: [{ title: "Read" }, { title: "Attribute" }],
   },
-  async ({ task, repo, trace, paired }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, trace, paired, complexity, risk, budget }, niwa) => withTask(niwa, "trace-forensics", { complexity, risk, budget }, async () => {
     niwa.phase("Read");
     const before = await reduceTrace("trace-before", repo.local, trace);
     const after = paired ? await reduceTrace("trace-paired", repo.local, paired.path) : null;

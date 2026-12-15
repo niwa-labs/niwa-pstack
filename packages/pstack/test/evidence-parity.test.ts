@@ -113,7 +113,7 @@ function fixture(answers: Record<string, Answer>, options: { historyUnavailable?
     call: async (name: string, args: any, opts?: { key?: string; label?: string }) => {
       operations.push({ name, input: args, label: opts?.key ?? opts?.label });
       switch (name) {
-        case "pstack.roles": return roles;
+        case "pstack.seat": return roles;
         case "pstack.author.options": return { harness: "author", cwd: args.place, box: { only: ["project"] } };
         case "git.worktree.create": {
           const id = "space-" + ++allocated;

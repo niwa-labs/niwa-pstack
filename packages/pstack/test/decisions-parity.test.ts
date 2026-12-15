@@ -98,7 +98,7 @@ function setup(answers: Record<string, unknown>, actions: Record<string, Handler
       calls.push({ name, input, label });
       if (actions[name]) return actions[name](input, label);
       switch (name) {
-        case "pstack.roles": return roles;
+        case "pstack.seat": return roles;
         case "pstack.author.options": return { harness: "author", cwd: input.place };
         case "git.worktree.create": {
           const branch = "local-" + ++serial;

@@ -8,7 +8,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 import { gitOut, gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { shell } from "./lib/measure.ts";
-import { api, authorOptions, stepTag, withClient } from "./lib/script.ts";
+import { api, authorOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/autonomous-run.json";
 
@@ -35,11 +35,11 @@ export default workflow(
       max: z.number().int().min(1).max(50).default(10),
     }),
     output: z.strictObject({ status: z.enum(["met", "not-met"]), worktree: z.string(), head: z.string(), rows: z.array(row), reason: z.string().optional() }),
-    uses: ["session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "niwa.records.read", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "niwa.records.read", "proc.run@{worktrees}/*"],
     emits: [Attempt],
     phases: [{ title: "Iterate", detail: "A change, then the predicate, until it holds" }],
   },
-  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs, complexity, risk, budget }, niwa) => withTask(niwa, "autonomous-run", { complexity, risk, budget }, async () => {
     niwa.phase("Iterate");
     const wt = await makeWorktree({ repo: repo.local, base, description: `Autonomous run: ${task}`.slice(0, 120) });
     const rows: Array<{ iteration: number; held: boolean; change: string; head: string }> = [];
@@ -84,7 +84,7 @@ export default workflow(
       }
       const attempt = async () => {
         const key = `author-${iteration}`;
-        const author = await niwa.sessions.open({ ...await authorOptions(key, wt.path, true), box: { only: ["project", "toolchains"] }, key });
+        const author = await niwa.sessions.open({ ...await authorOptions(key, wt.path, { helpers: true, attempt: iteration }), box: { only: ["project", "toolchains"] }, key });
         try {
           return await author.ask(
             brief(stepTag("autonomous-run", "attempt"), text, task, [

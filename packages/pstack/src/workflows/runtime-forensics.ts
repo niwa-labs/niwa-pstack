@@ -5,7 +5,7 @@ import { frame } from "./lib/change.ts";
 import { forensicsSchema } from "./lib/forensics.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { capture, captureFreshFile, evidenceSchema, exactCheckout } from "./lib/parity-proof.ts";
-import { roles, withClient } from "./lib/script.ts";
+import { roles, withTask } from "./lib/script.ts";
 import { reduceTrace, traceCaptureSchema } from "./lib/trace-reduction.ts";
 import text from "./texts/runtime-forensics.json";
 
@@ -40,10 +40,10 @@ export default workflow(
     description: "Find the cause of a symptom from the program running",
     input: playbookInput(),
     output: forensicsSchema().extend({ checkpoint: z.string(), evidence: runtimeEvidence, handoff: z.strictObject({ playbook: route, task: z.string() }).nullable() }),
-    uses: ["pstack.roles", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*"],
     phases: [{ title: "Frame" }, { title: "Observe" }, { title: "Attribute" }],
   },
-  async ({ task, repo, base }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, base, complexity, risk, budget }, niwa) => withTask(niwa, "runtime-forensics", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, key: "capture-plan", schema: plan, ask: [

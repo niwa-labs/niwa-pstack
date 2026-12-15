@@ -25,7 +25,7 @@ import type { FakeProject } from "../node_modules/@niwa-labs/forge/test/fake-git
 import { addressingOf } from "../src/binding.ts";
 import type { Binding } from "../src/binding.ts";
 import type { PstackExtension } from "../src/extensions.ts";
-import { pstackPlugin } from "../src/plugin.ts";
+import { pstackPlugin, type PstackOptions } from "../src/plugin.ts";
 import type { RolesInput } from "../src/roles.ts";
 import { fakePorts } from "./ports.ts";
 import type { FakePorts } from "./ports.ts";
@@ -76,6 +76,7 @@ export interface HarnessCall {
   visible?: VisibleActionRules;
   box?: z.output<typeof sessionStart.input>["box"];
   mode?: string;
+  profile?: string;
   model?: string;
   effort?: string;
   /** The reference of the conversation answering this turn. */
@@ -220,6 +221,7 @@ function fakeSessions(harnesses: Harnesses): Binding {
         run: (input, { caller }) => {
           const { cwd, box } = input;
           const visible = input.visible?.actions;
+          if (!input.harness) throw new Error("Missing fake harness");
           return harnesses.open(input.harness, caller, {
             ...(cwd === undefined ? {} : { cwd }),
             ...(visible === undefined ? {} : { visible }),
@@ -282,18 +284,19 @@ function fakeAgents(harnesses: Harnesses) {
         input: z.looseObject({
           prompt: z.string().optional(), cwd: z.string().optional(), visible: z.array(z.string()).optional(),
           box: z.custom<z.output<typeof sessionStart.input>["box"]>().optional(),
-          mode: z.string().optional(), model: z.string().optional(), effort: z.string().optional(),
+          mode: z.string().optional(), profile: z.string().optional(), model: z.string().optional(), effort: z.string().optional(),
         }),
         output: z.any(),
         recovery: "repeat",
         effect: "write",
         world: "local",
-        async run({ prompt, cwd, visible, box, mode, model, effort }, { caller }) {
+        async run({ prompt, cwd, visible, box, mode, profile, model, effort }, { caller }) {
           const options = { ...(cwd === undefined ? {} : { cwd }), ...(visible === undefined ? {} : { visible }) };
           if (prompt === undefined) return harnesses.open(harness, caller, { ...options, ...(box === undefined ? {} : { box }) });
           return await harnesses.answer({
             harness, step: stepOf(prompt), prompt, ...options,
             ...(box === undefined ? {} : { box }),
+            ...(profile === undefined ? {} : { profile }),
             ...(mode === undefined ? {} : { mode }),
             ...(model === undefined ? {} : { model }),
             ...(effort === undefined ? {} : { effort }),
@@ -333,6 +336,7 @@ export interface PstackHostOptions {
   readonly benny?: false;
   /** The role seats, when a test needs specific harnesses or vendors. */
   readonly roles?: RolesInput;
+  readonly routing?: Pick<PstackOptions, "profiles" | "route">;
   readonly extensions?: readonly PstackExtension[];
   /** The providers of Benny's ports that are left out, as a host that lacks them would be. */
   readonly withoutPorts?: ReadonlyArray<"tracker" | "channel" | "control">;
@@ -406,6 +410,7 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
   const host = createNiwa({ home });
   const pstack = pstackPlugin({
     roles: options.roles ?? ROLES,
+    ...options.routing,
     forges: [FORGE_HOST],
     ...(options.gated === undefined ? {} : { gated: options.gated }),
     ...(options.extensions === undefined ? {} : { extensions: options.extensions }),

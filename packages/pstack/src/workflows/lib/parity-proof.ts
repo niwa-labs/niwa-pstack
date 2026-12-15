@@ -43,13 +43,13 @@ export async function exactCheckout(wt: Worktree, key: string, sha?: string) {
   return state.sha;
 }
 
-export async function localAuthor(key: string, wt: Worktree, helpers = false) {
-  return await api().sessions.open({ ...await authorOptions(key, wt.path, helpers), box: { only: ["project", "toolchains"] }, visible: [], key: `${key}-session` });
+export async function localAuthor(key: string, wt: Worktree, helpers = false, attempt?: number) {
+  return await api().sessions.open({ ...await authorOptions(key, wt.path, { helpers, attempt }), box: { only: ["project", "toolchains"] }, visible: [], key: `${key}-session` });
 }
 
-export async function publishVerified(key: string, wt: Worktree, head: string) {
+export async function publishVerified(key: string, wt: Worktree, head: string, attempt?: number) {
   await exactCheckout(wt, `${key}-before`, head);
-  const author = await api().sessions.open({ ...await authorOptions(key, wt.path), key: `${key}-session` });
+  const author = await api().sessions.open({ ...await authorOptions(key, wt.path, { attempt }), key: `${key}-session` });
   try {
     const answer = await author.ask(
       `Publish the existing commit ${head} on ${wt.branch} in ${wt.path}. Push this branch only. Make no edits, commits, PRs or other forge changes.`,

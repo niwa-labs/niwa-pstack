@@ -9,7 +9,7 @@ import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { deliverBuilt } from "./lib/lane.ts";
 import { artifactName, evidenceSchema, exactCheckout, localAuthor, publishVerified, replay } from "./lib/parity-proof.ts";
-import { roles, stepTag, withClient } from "./lib/script.ts";
+import { roles, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/bug-fix.json";
 
@@ -65,7 +65,7 @@ export default workflow(
       status: z.literal("blocked"), why: detail, proof: z.array(evidenceSchema()).optional(), challenge: interrogationSchema().optional(),
     })]),
     uses: [
-      "pstack.roles", "session.start.*", "session.ask", "session.end", "pstack.author.options", "box.net@{repo.host}",
+      "pstack.seat", "session.start.*", "session.ask", "session.end", "pstack.author.options", "box.net@{repo.host}",
       "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*", "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*", "forge.pr.read@{repo.host}/{repo.path}",
       "forge.pipeline.read@{repo.host}/{repo.path}", "forge.checks.read@{repo.host}/{repo.path}",
@@ -73,7 +73,7 @@ export default workflow(
     ],
     phases: [{ title: "Frame" }, { title: "Reproduce" }, { title: "Build" }, { title: "Verify" }],
   },
-  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "bug-fix", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, {

@@ -111,3 +111,30 @@ test("Entry orchestrator confirm gate supports proceed, inline reframe loop, and
     },
   });
 }, 90_000);
+
+test("entry and its child choose named profiles directly from the same owner fields", async () => {
+  const routed: string[] = [];
+  const made = await pstackHost({
+    benny: false, onlyBuiltins: ["entry", "investigation"],
+    routing: {
+      profiles: {
+        economical: { harness: "lead", description: "Owner-limited", vendor: "a" },
+        careful: { harness: "reviewer", description: "Independent check", vendor: "b" },
+      },
+      route(ctx) {
+        if (ctx.role === "author") return { harness: "author", vendor: "a" };
+        if (ctx.role !== "lead") return "careful";
+        routed.push(ctx.playbook);
+        return ctx.complexity === "hard" && ctx.budget === "small" && ctx.risk === "high" ? "economical" : "careful";
+      },
+    },
+  });
+  hosts.push(made);
+  await registeredAll(made.host, 2);
+  made.harnesses.answers = defaultAnswers(made);
+  const started = await startEntry(made, { request: "Explain the README", complexity: "hard", budget: "small", risk: "high" });
+  expect(started.outcome?.status).toBe("done");
+  expect(routed).toEqual(["entry", "investigation"]);
+  expect(made.harnesses.of("entry:route").map(call => call.profile)).toEqual(["economical"]);
+  expect(made.harnesses.of("investigation:trace")[0]?.profile).toBe("economical");
+}, 90_000);

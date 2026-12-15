@@ -35,7 +35,7 @@ export default workflow(
       "forge.comment.read@{repo.host}/{repo.path}",
       "forge.comment.reply@{repo.host}/{repo.path}/pr/*",
       "forge.comment.resolve@{repo.host}/{repo.path}/pr/*",
-      "pstack.roles",
+      "pstack.roles", "pstack.seat",
       "session.start.*",
       "harness.list",
       "session.start",

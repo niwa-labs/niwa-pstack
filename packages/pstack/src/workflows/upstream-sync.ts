@@ -15,7 +15,8 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { authorOptions, roles, stepTag, withClient } from "./lib/script.ts";
+import { taskFields } from "./lib/inputs.ts";
+import { authorOptions, roles, stepTag, withTask } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
@@ -46,6 +47,7 @@ export default workflow(
     name: "pstack-upstream-sync",
     description: "Carry the upstream map to a new snapshot of upstream",
     input: z.strictObject({
+      ...taskFields(),
       repo: z.strictObject({ local: z.string().min(1).describe("The real path of the local clone of the pstack repository") }),
       worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),
       base: z.string().min(1).default("main"),
@@ -69,7 +71,7 @@ export default workflow(
       changed: z.array(z.string()),
     }),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "pstack.author.options",
       "session.ask",
@@ -90,7 +92,7 @@ export default workflow(
       { title: "Record", detail: "The texts are assembled from the map and committed" },
     ],
   },
-  async ({ repo, base, package: pkg, upstream, min, rounds }, niwa) => withClient(niwa, async () => {
+  async ({ repo, base, package: pkg, upstream, min, rounds, ...profile }, niwa) => withTask(niwa, "upstream-sync", profile, async () => {
     const seats = await roles();
     const wt = await makeWorktree({ repo: repo.local, base, description: "Carry the map of upstream's pstack to a new snapshot" });
     const report = ".upstream-map-report.json";

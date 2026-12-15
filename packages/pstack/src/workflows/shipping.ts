@@ -10,7 +10,7 @@ import { gitRun } from "./lib/git.ts";
 import { currentPlan } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { pinPreparedHead } from "./lib/operations-restack.ts";
-import { forgeRepo, withClient } from "./lib/script.ts";
+import { forgeRepo, withTask } from "./lib/script.ts";
 import { ship } from "./lib/ship.ts";
 import type { Shipped } from "./lib/ship.ts";
 import { restack } from "./lib/trunk.ts";
@@ -60,7 +60,7 @@ export default workflow(
     ],
     phases: [{ title: "Land", detail: "Bottom up, one at a time" }],
   },
-  async ({ repo, base, plan, prs, method }, niwa) => withClient(niwa, async () => {
+  async ({ repo, base, plan, prs, method, complexity, risk, budget }, niwa) => withTask(niwa, "shipping", { complexity, risk, budget }, async () => {
     niwa.phase("Land");
     if (new Set(prs.map(({ number }) => number)).size !== prs.length) throw new Error("Shipping needs distinct pull requests in bottom-up order.");
     const revision = await currentPlan("shipping-plan", plan);

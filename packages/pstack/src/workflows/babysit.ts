@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { api, authorOptions, forgeRepo, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { api, authorOptions, forgeRepo, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { isRefusal } from "./lib/catalog.ts";
 import { brief } from "./lib/texts.ts";
 import { trunkAffects } from "./lib/trunk.ts";
@@ -49,7 +49,7 @@ export default workflow(
       head: z.string(),
     }),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "session.ask",
       "session.end",
@@ -73,9 +73,9 @@ export default workflow(
       { title: "CI", detail: "The head's pipeline, and fixes of its own failures in drive" },
     ],
   },
-  async ({ task, repo, pr: number, mode, rounds, expected }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, pr: number, mode, rounds, expected, complexity, risk, budget }, niwa) => withTask(niwa, "babysit", { complexity, risk, budget }, async () => {
     niwa.log?.(`Babysit ${mode} for ${repo.host}/${repo.path} PR ${number}`);
-    const seats = await roles();
+    let seats = await roles();
     const target = forgeRepo(repo);
     const pr = { repo: target, number };
     let retried = false;
@@ -246,6 +246,7 @@ export default workflow(
     let ci = await untilHeadPipeline("ci-0", head);
     if (mode === "drive") {
       for (let round = 1; ci.outcome === "red" && repairs < rounds; round++) {
+        seats = await roles(repairs + 1);
         const done = await niwa.ask({ ...seatOptions(seats.reviewer), mode: "ask", cwd: wt.path, visible: [], key: `fix-${round}`,
           schema: z.discriminatedUnion("kind", [
             z.strictObject({ kind: z.literal("repair"), why: z.string().trim().min(1) }),
@@ -280,7 +281,7 @@ export default workflow(
             const { binding } = await niwa.call("pstack.pr.binding", { ...pr, head }, { key: `fix-binding-${round}` }) as { binding?: { worktree: { branch: string; repo: string } } };
             if (binding?.worktree.branch !== read.branch || binding.worktree.repo !== repo.local) return blocked("The red head has no authoring receipt for this repository and branch.");
             const fix = await makeWorktree({ repo: repo.local, base: head, description: `Fix the head of ${number}` });
-            const author = await niwa.sessions.open({ ...await authorOptions(`author-${round}`, fix.path), key: `author-${round}` });
+            const author = await niwa.sessions.open({ ...await authorOptions(`author-${round}`, fix.path, { attempt: repairs }), key: `author-${round}` });
             const repair = await author.ask(brief(stepTag("babysit", "repair"), text, task, [
               `Repair only the change's diagnosed CI failure from ${head}, verify it, and publish a fast-forward to ${read.branch}. Stop if the remote head changed.`,
               "Do not rebase, retarget, force-push, merge, edit other refs or reply to threads.", done.why,

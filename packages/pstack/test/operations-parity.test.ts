@@ -56,7 +56,7 @@ function runtime(actions: Record<string, Handler> = {}, answers: Record<string, 
       const label = opts.key ?? opts.label ?? name;
       calls.push({ name, input, label });
       if (actions[name]) return actions[name](input, label);
-      if (name === "pstack.roles") return roles;
+      if (name === "pstack.seat") return roles;
       if (name === "pstack.author.options") return { harness: "author", box: { allow: ["project"] } };
       if (name === "git.worktree.create") return tree;
       if (name === "git.worktree.list") return { items: [] };
@@ -395,7 +395,8 @@ test("Autopilot replaces a timed-out verifier on the exact published head withou
   });
   const { supervisedDelivery } = await import("../src/workflows/lib/autopilot.ts");
   const { default: playbook } = await import("../src/workflows/texts/autopilot-full.json");
-  const result = await supervisedDelivery("lost", { ...input, roles, playbook, title: "Change" });
+  const { withTask } = await import("../src/workflows/lib/script.ts");
+  const result = await withTask(undefined, "autopilot-full", {}, () => supervisedDelivery("lost", { ...input, roles, playbook, title: "Change" }));
   expect(result).toMatchObject({ delivered: { verified: true, pr: { head }, built: { author: original } } });
   expect(seq).toBe(3);
   expect(calls.filter(one => ["git.worktree.create", "forge.pr.ensure", "pstack.pr.bind"].includes(one.name)).map(one => one.name))

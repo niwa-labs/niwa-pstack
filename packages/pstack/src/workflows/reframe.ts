@@ -6,7 +6,7 @@
 import type { ScriptApi } from "@niwa-labs/script";
 
 import { playbookInput, reframeFieldsSchema } from "./lib/inputs.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/reframe.json";
 
@@ -89,13 +89,13 @@ export default workflow(
         request: z.string(),
       }).optional(),
     }),
-    uses: ["pstack.roles", "session.start.*"],
+    uses: ["pstack.seat", "session.start.*"],
     phases: [
       { title: "Disambiguate", detail: "Identify candidate problems if the description is vague" },
       { title: "Reframe", detail: "Rank expert terms, borrow from neighboring fields, and rewrite" },
     ],
   },
-  async ({ task, repo, files }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, files, complexity, risk, budget }, niwa) => withTask(niwa, "reframe", { complexity, risk, budget }, async () => {
     const seats = await roles();
     const fileNote = files && files.length > 0
       ? `Start by reading these repository files before framing: ${files.join(", ")}.`

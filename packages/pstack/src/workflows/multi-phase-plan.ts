@@ -8,7 +8,7 @@ import { runBuiltin } from "./lib/catalog.ts";
 import { askGo } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { INTERACTION_REVIEW } from "./lib/plan.ts";
-import { forgeRepo, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { forgeRepo, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/multi-phase-plan.json";
 
@@ -48,7 +48,7 @@ export default workflow(
       z.strictObject({ status: z.literal("skipped"), why: z.string() }),
     ]),
     uses: [
-      "pstack.roles", "session.start.*", "plan.set", "request.ask", "evidence.attest",
+      "pstack.seat", "session.start.*", "plan.set", "request.ask", "evidence.attest",
       "workflow.list", "workflow.start", "session.ask", "session.end", "pstack.author.options",
       "git.worktree.create", "proc.run@{worktrees}/*",
     ],
@@ -57,12 +57,12 @@ export default workflow(
       { title: "Go", detail: "The owner can review interactions and give go on this revision" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions }, niwa) => withClient(niwa, async () => {
-    const seats = await roles();
+  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions, complexity, risk, budget }, niwa) => withTask(niwa, "multi-phase-plan", { complexity, risk, budget }, async () => {
     niwa.phase("Plan");
     const context: string[] = [];
     for (let attempt = 1; ; attempt++) {
       const result = await niwa.scope("plan-revision-" + attempt, undefined, async () => {
+        const seats = await roles(attempt);
         niwa.phase("Plan");
         const wrote = await niwa.ask(
           { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: written, key: "plan" },

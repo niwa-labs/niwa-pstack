@@ -24,9 +24,10 @@ import type { WatchOptions } from "@niwa-labs/watch";
 
 import { pstackPlugin } from "./plugin.ts";
 import type { PstackOptions } from "./plugin.ts";
+import type { PstackProfiles } from "./routing.ts";
 
 /** What pstack's composition is made with: pstack's own options, the forge's, and the host's binding. */
-export interface PstackCompositionOptions extends Omit<PstackOptions, "forges"> {
+export interface PstackCompositionOptions<P extends PstackProfiles = PstackProfiles> extends Omit<PstackOptions<P>, "forges"> {
   /** The binding evidence attests with: `addressingOf(plugins)` of the host's sessions and agents modules. */
   readonly bind: CallerBinding;
   /** The forges whose hosts an author's box can add when the caller's grant allows them. */
@@ -51,7 +52,7 @@ export const PSTACK_NEEDS = {
 } as const;
 
 /** pstack's plugins, to install after the sessions and git modules and before the workflow module. */
-export function pstack(options: PstackCompositionOptions): Plugin[] {
+export function pstack<P extends PstackProfiles = {}>(options: PstackCompositionOptions<P>): Plugin[] {
   if (typeof options.bind !== "function") {
     throw new TypeError("pstack: it needs the caller binding of the host (addressingOf), so a verdict's author keeps one address");
   }

@@ -7,8 +7,8 @@ import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
 import { runBuiltin } from "./catalog.ts";
-import { evalControlsSchema, noProseFieldsSchema, reframeFieldsSchema, repoSchema, statechartFieldsSchema } from "./inputs.ts";
-import { roles, seatOptions, stepTag, withClient } from "./script.ts";
+import { evalControlsSchema, noProseFieldsSchema, reframeFieldsSchema, repoSchema, statechartFieldsSchema, taskFields } from "./inputs.ts";
+import { roles, seatOptions, stepTag, withTask } from "./script.ts";
 import worker from "../texts/worker.json";
 
 declare const z: ScriptApi["z"];
@@ -95,7 +95,7 @@ const routeFields = {
   babysit: z.strictObject({ pr: positive, mode: z.enum(["drive", "threads-only", "check"]).optional(), rounds: positive.optional() }),
   "pause-safely": z.strictObject({ worktree: z.string().min(1) }),
   "session-pickup": z.strictObject({ plan: plan.optional(), trail: z.string().min(1).max(12000).optional() }).default({}),
-} satisfies Record<PlaybookName, import("zod").z.ZodType>;
+} satisfies Record<PlaybookName, Z.ZodType>;
 
 const playbookEnum = z.object(routeFields).keyof();
 
@@ -123,6 +123,7 @@ const decision = z.discriminatedUnion("kind", [
 });
 
 export const input = z.strictObject({
+  ...taskFields(),
   request: z.string().min(1).max(4000).describe("What you want pstack to do, in your own words"),
   repo: repoSchema(),
   worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),
@@ -151,11 +152,10 @@ function applyNoProseModifier(task: string, playbook: PlaybookName, noProse: boo
 }
 
 export async function run(
-  { request, repo, worktrees, base, playbook: explicitPlaybook, more: explicitMore, reframe: runReframeFirst, noProse, confirm, dryRun }: Z.output<typeof input>,
+  { request, repo, worktrees, base, playbook: explicitPlaybook, more: explicitMore, reframe: runReframeFirst, noProse, confirm, dryRun, ...profile }: Z.output<typeof input>,
   niwa: ScriptClient,
 ) {
-  return withClient(niwa, async () => {
-    const seats = await roles();
+  return withTask(niwa, "entry", profile, async () => {
     let effectiveRequest = request;
     let reframedResult: unknown;
 
@@ -187,6 +187,7 @@ export async function run(
           more: checked.data,
         };
       }
+      const seats = await roles(routeKey === "route" ? 1 : 2);
       const picked = await niwa.ask(
         { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: decision, key: routeKey },
         [

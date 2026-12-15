@@ -7,7 +7,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { change, changedSchema, titleOf } from "./lib/change.ts";
 import { noProseFieldsSchema, playbookInput } from "./lib/inputs.ts";
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import evalText from "./texts/eval.json";
 import text from "./texts/no-prose.json";
@@ -80,7 +80,7 @@ export default workflow(
       ablation: ablationSchema.optional(),
     }),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "pstack.author.options",
       "pstack.pr.bind",
       "session.start.*",
@@ -103,7 +103,7 @@ export default workflow(
       { title: "Report", detail: "Summarize byte delta, checks added, and prune decisions" },
     ],
   },
-  async ({ task, repo, worktrees, base, scope, mode = "audit", pruneRule }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, scope, mode = "audit", pruneRule, complexity, risk, budget }, niwa) => withTask(niwa, "no-prose", { complexity, risk, budget }, async () => {
     const seats = await roles();
     const scopeNote = scope && scope.length > 0
       ? `Scope is restricted to these repository paths: ${scope.join(", ")}.`

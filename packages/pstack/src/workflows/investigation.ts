@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { forgeRepo, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { forgeRepo, roles, seatOptions, stepTag, taskProfile, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/investigation.json";
 
@@ -40,10 +40,10 @@ export default workflow(
       status: z.literal("answered"), answer, record: z.array(historicalRecord).optional(),
       next: z.strictObject({ playbook: z.enum(["bug-fix", "feature"]), args: playbookInput() }).optional(),
     }),
-    uses: ["pstack.roles", "session.start.*", "proc.run@{repo.local}", "forge.pr.read@{repo.host}/{repo.path}", "forge.comment.read@{repo.host}/{repo.path}"],
+    uses: ["pstack.seat", "session.start.*", "proc.run@{repo.local}", "forge.pr.read@{repo.host}/{repo.path}", "forge.comment.read@{repo.host}/{repo.path}"],
     phases: [{ title: "Trace", detail: "The lead traces the code and answers with its sources" }],
   },
-  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "investigation", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Trace");
     const found = await niwa.ask({
@@ -120,7 +120,7 @@ export default workflow(
     return {
       status: "answered" as const, answer: final,
       ...(history === undefined ? {} : { record }),
-      ...(final.handoff === undefined ? {} : { next: { playbook: final.handoff, args: { task: changeTask ?? final.summary, repo, worktrees, base } } }),
+      ...(final.handoff === undefined ? {} : { next: { playbook: final.handoff, args: { ...taskProfile(), task: changeTask ?? final.summary, repo, worktrees, base } } }),
     };
   }),
 );

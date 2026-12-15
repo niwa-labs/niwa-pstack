@@ -15,7 +15,7 @@ import { artifactName, evidenceSchema, exactCheckout, localAuthor, publishVerifi
 import { traceResultSchema } from "./lib/trace-reduction.ts";
 import { gitOut } from "./lib/git.ts";
 import { brief } from "./lib/texts.ts";
-import { roles, stepTag, withClient } from "./lib/script.ts";
+import { roles, stepTag, withTask } from "./lib/script.ts";
 import text from "./texts/perf-issue.json";
 
 declare const workflow: ScriptApi["workflow"];
@@ -52,7 +52,7 @@ export default workflow(
       z.strictObject({ status: z.literal("inconclusive"), why: z.string(), framed, baseline: z.number().nullable(), after: z.number().nullable(), met: z.literal(false), proof }),
     ]),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "harness.list",
       "session.start",
@@ -81,7 +81,7 @@ export default workflow(
       { title: "Verify", detail: "Include the measurements in the pull request and verify it independently" },
     ],
   },
-  async ({ task, repo, worktrees, base }, niwa) => withClient(niwa, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "perf-issue", { complexity, risk, budget }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const { crossesBoundary, ...got } = await frame(text, {
@@ -123,7 +123,8 @@ export default workflow(
         if (unique.size !== plan.attempts.length) return inconclusive("The lead repeated a performance mantra in the plan");
         const attempts = [...plan.attempts].sort((a, b) => options.indexOf(a.mantra) - options.indexOf(b.mantra));
         let last: number | null = null;
-        for (const attempt of attempts) {
+        for (const [index, attempt] of attempts.entries()) {
+          const seats = await roles(index + 1);
           const key = `perf-${attempt.mantra}`;
           const context = [attempt.hypothesis, spec.limiter, artifactName(calibration.evidence.profile)];
           const design = attempt.crossesBoundary ? await niwa.scope(`${key}-arch`, undefined, async () => {
@@ -137,7 +138,7 @@ export default workflow(
           }) : null;
           if (design?.kind === "blocked") { traces.push({ attempt, blocked: design.why }); continue; }
           const wt = await makeWorktree({ repo: repo.local, base: trunkHead, description: `Performance attempt ${attempt.mantra}` });
-          const author = await localAuthor(key, wt);
+          const author = await localAuthor(key, wt, false, index + 1);
           let summary: string;
           try {
             const answer = await author.ask(brief(stepTag("perf-issue", "attempt"), text, task, [
@@ -172,9 +173,9 @@ export default workflow(
 
           niwa.phase("Verify");
           const proof = `${spec.surface} via ${spec.driver}: ${pair.before.median} to ${pair.after.median} ${spec.unit}, delta ${pair.after.median - pair.before.median}. Traces ${trunk.path}/${spec.profilePath} (${beforeTrace.sha256}) and ${wt.path}/${spec.profilePath} (${afterTrace.sha256}).`;
-          await publishVerified(`${key}-publish`, wt, head);
+          await publishVerified(`${key}-publish`, wt, head, index + 1);
           const done = await deliverBuilt("change", {
-            ...lane, prEvidence: proof, verification: [proof, `Independently run the frozen measurement: ${got.measure}`],
+            ...lane, roles: seats, prEvidence: proof, verification: [proof, `Independently run the frozen measurement: ${got.measure}`],
           }, { wt, author: author.address, sha: head, summary });
           return { ...changeResult(done), framed: got, baseline: pair.before.median, after: pair.after.median, met: true, proof: { calibration: calibration.evidence, plan, attempts: traces } };
         }
@@ -206,7 +207,7 @@ export default workflow(
     const proof = before + " After " + (after === null ? "inconclusive" : after + "; delta " + (after - baseline)) + ".";
     niwa.phase("Verify");
     const done = changeResult(await deliverBuilt("change", {
-      ...lane, prEvidence: proof,
+      ...lane, roles: seats, prEvidence: proof,
       knownLiveFailure: met ? "Missing calibrated workload, trace and work/error counters" : proof,
       verification: [metric, proof, "Independently repeat the frozen measurement and fail an inconclusive, wrong-surface or out-of-target result."],
     }, built));

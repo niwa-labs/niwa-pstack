@@ -5,7 +5,7 @@
 
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import text from "./texts/benny-triage.json";
 import worker from "./texts/worker.json";
 
@@ -54,10 +54,10 @@ export default workflow(
     description: "Triage an issue report handed to Benny",
     on: ["benny.reported"],
     output: verdict,
-    uses: ["pstack.roles", "session.start.*", "benny.tracker.find", "benny.tracker.create", "benny.tracker.comment", "benny.channel.reply"],
+    uses: ["pstack.seat", "session.start.*", "benny.tracker.find", "benny.tracker.create", "benny.tracker.comment", "benny.channel.reply"],
     emits: [Triaged],
   },
-  async ({ data }: { data: Reported }, niwa) => withClient(niwa, async () => {
+  async ({ data }: { data: Reported }, niwa) => withTask(niwa, "benny-triage", {}, async () => {
     const seats = await roles();
     const got = await niwa.ask(
       { ...seatOptions(seats.lead), mode: "ask", cwd: data.repo.local, schema: verdict, key: "triage", visible: data.source === undefined ? ["benny.tracker.find"] : TRACKER },

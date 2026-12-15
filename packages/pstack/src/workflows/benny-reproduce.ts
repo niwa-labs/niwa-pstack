@@ -7,7 +7,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { change, changedSchema, titleOf } from "./lib/change.ts";
 import { brief } from "./lib/texts.ts";
-import { prSubject, roles, seatOptions, stepTag, withClient } from "./lib/script.ts";
+import { prSubject, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import text from "./texts/benny-reproduce.json";
 
 /** The actions of the product control the reproduction session is shown: it drives the real surface through them. */
@@ -56,7 +56,7 @@ export default workflow(
       changedSchema().extend({ status: z.enum(["verified", "unverified"]), runs: z.array(z.string()) }),
     ]),
     uses: [
-      "pstack.roles",
+      "pstack.seat",
       "session.start.*",
       "session.ask",
       "session.end",
@@ -83,7 +83,7 @@ export default workflow(
       "benny.channel.notify",
     ],
   },
-  async ({ data }: { data: Triaged }, niwa) => withClient(niwa, async () => {
+  async ({ data }: { data: Triaged }, niwa) => withTask(niwa, "benny-reproduce", {}, async () => {
     const seats = await roles();
     const repro = await niwa.ask(
       { ...seatOptions(seats.lead), mode: "ask", cwd: data.repo.local, schema: reproduced, key: "reproduce", visible: CONTROL },

@@ -59,7 +59,7 @@ function runtime(answers: Record<string, unknown>, actions: Record<string, unkno
         return typeof value === "function" ? value(input) : value;
       }
       switch (name) {
-        case "pstack.roles": return roles;
+        case "pstack.seat": return roles;
         case "git.worktree.create": return { id: "checkout", repo: "/repo", branch: "topic", path: "/trees/checkout" };
         case "pstack.author.options": return { harness: "author", cwd: "/trees/checkout", box: { allow: ["project"] } };
         case "proc.run": return { exit: 0, tail: sha, truncated: false };
@@ -318,7 +318,7 @@ test("Feature replans after architect review without starting abandoned delivery
   const feature = (await import("../src/workflows/feature.ts")).default;
   await expect(invoke(feature, fixture)).rejects.toThrow("Missing source");
   expect(turns.filter(({ label }) => label === "architect")).toHaveLength(2);
-  expect(calls).toEqual(["pstack.roles", "pstack.roles"]);
+  expect(calls).toEqual(["pstack.seat", "pstack.seat"]);
 });
 
 test("Refactoring delegates boundary design and honors the lead's handoff before edits", async () => {
@@ -334,11 +334,11 @@ test("Refactoring delegates boundary design and honors the lead's handoff before
   });
   expect(turns.map(({ label, harness }) => [label, harness])).toEqual([["frame", "lead"], ["architect", "reviewer"], ["approve-shape", "lead"]]);
   expect(turns[2]?.prompt).toContain("The caller contract changes");
-  expect(calls).toEqual(["pstack.roles"]);
+  expect(calls).toEqual(["pstack.seat"]);
 
   const redirected = runtime({ frame: { kind: "handoff", route: "figure-it-out", why: "Several linked subsystems" } });
   await expect(invoke(refactoring, fixture)).resolves.toMatchObject({ status: "handoff", route: "figure-it-out" });
-  expect(redirected.calls).toEqual(["pstack.roles"]);
+  expect(redirected.calls).toEqual(["pstack.seat"]);
 });
 
 test("a focused Refactoring delivers a commit with the lead-approved boundary shape and retained pin", async () => {
@@ -395,7 +395,7 @@ test("Benny's blocked and existing-fix decisions never start an owner lane", asy
   ]) {
     const { calls, turns } = runtime({ reproduce: decision }, { "benny.channel.notify": {} });
     await expect(invoke(repro, { data: { ...fixture, report: "A regression", owner: "parser", source: "thread", summary: "Reader fails" } })).resolves.toMatchObject({ status });
-    expect(calls).toEqual(["pstack.roles", "benny.channel.notify"]);
+    expect(calls).toEqual(["pstack.seat", "benny.channel.notify"]);
     expect(turns[0]?.visible).toContain("benny.control.cleanup");
     expect(turns[0]?.visible).not.toContain("benny.channel.notify");
   }
@@ -406,16 +406,21 @@ test("routing rejects missing variant data and cannot send unrelated fields to a
   const entry = (await import("../src/workflows/entry.ts")).default;
   await expect(invoke(entry, { ...fixture, request: "Ship the rollout" })).rejects.toThrow("Invalid fields for shipping");
 
+  const profile = { complexity: "hard", budget: "small", risk: "high" };
   const variants = { current: "reviewer", pinned: { harness: "author", model: "reader", effort: "low", ref: "topic" } };
   runtime({ route: { kind: "run", playbook: "eval", task: "Compare reader guides", more: { variants } } }, {
+    "pstack.seat": (input: unknown) => {
+      expect(input).toEqual({ playbook: "entry", attempt: 1, ...profile });
+      return roles;
+    },
     "workflow.list": { items: [{ id: "workflow-eval", builtin: { plugin: "pstack", name: "eval" } }] },
     "workflow.start": (input: unknown) => {
-      expect(input).toEqual({ id: "workflow-eval", args: { ...fixture, task: "Compare reader guides", variants } });
+      expect(input).toEqual({ id: "workflow-eval", args: { ...fixture, ...profile, task: "Compare reader guides", variants } });
       return { run: "run-eval" };
     },
   });
   globals.read = { records: () => ({ records: [{ data: { outcome: { status: "done", result: { status: "judged" } } } }] }) };
-  await expect(invoke(entry, { ...fixture, request: "Compare the guides" })).resolves.toMatchObject({ status: "ran", playbook: "eval" });
+  await expect(invoke(entry, { ...fixture, ...profile, request: "Compare the guides" })).resolves.toMatchObject({ status: "ran", playbook: "eval" });
 });
 
 test("planning rejects a forward dependency before persisting or asking for go", async () => {
@@ -424,7 +429,7 @@ test("planning rejects a forward dependency before persisting or asking for go",
   ] } });
   const plan = (await import("../src/workflows/multi-phase-plan.ts")).default;
   await expect(invoke(plan, { ...fixture, plan: "reader", ask: true })).rejects.toThrow("which the plan does not hold before it");
-  expect(calls).toEqual(["pstack.roles"]);
+  expect(calls).toEqual(["pstack.seat"]);
 });
 
 test("an already satisfied autonomous predicate never starts an author", async () => {
@@ -477,7 +482,7 @@ test("Bug fix and Visual parity stop before edits when their prerequisite eviden
   for (const playbook of [bug, visual]) {
     await expect(invoke(playbook, fixture)).resolves.toMatchObject({ status: "blocked", why: "No usable evidence" });
   }
-  expect(calls).toEqual(["pstack.roles", "pstack.roles"]);
+  expect(calls).toEqual(["pstack.seat", "pstack.seat"]);
 });
 
 test("a boundary-crossing Bug fix gets lead-approved architecture before changing the real checkout", async () => {
@@ -794,7 +799,8 @@ test.each(["owner", "audit"] as const)("Autopilot audits a live owner and surfac
       exits.push(`${key}:${options.onExit}`);
     }
   };
-  const loading = supervisedDelivery("node-fixture", { ...fixture, playbook, roles, title: "Reader" });
+  const { withTask } = await import("../src/workflows/lib/script.ts");
+  const loading = withTask(undefined, "autopilot-full", {}, () => supervisedDelivery("node-fixture", { ...fixture, playbook, roles, title: "Reader" }));
   await authorStarted.promise;
   asleep.resolve();
   if (failure === "audit") {
