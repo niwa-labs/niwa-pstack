@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 — 2026-12-16
+
+- Update workspace lockfile to `@niwa-labs/niwa` `0.10.2`.
+- Stabilize macOS CI release builds by ensuring ImageMagick (`magick`) is
+  available for visual parity tests and raising tight lane test timeouts.
+
 ## 0.6.0 — 2026-12-16
 
 - Rename the package to `@niwa-labs/niwa-pstack`, migrate all imports and
