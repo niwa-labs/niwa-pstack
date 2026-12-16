@@ -1,5 +1,6 @@
 import { action, actionRef, record, recordId } from "@niwa-labs/core";
 import type { Caller } from "@niwa-labs/core";
+import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
 import { withBlocks } from "@niwa-labs/harness/options";
 import type { PluginApi } from "@niwa-labs/plugin";
 import { z } from "zod";
@@ -7,7 +8,9 @@ import { z } from "zod";
 import { independent } from "./independence.ts";
 import { AuthorRole, SeatFields, SeatRole } from "./roles.ts";
 import type { Roles, SeatRoleInput } from "./roles.ts";
-import { BUDGET, COMPLEXITY, RISK } from "./task-profile.ts";
+import { BUDGET, CLEANUP_POLICIES, COMPLEXITY, RISK } from "./task-profile.ts";
+
+export const CleanupPolicy = z.enum(CLEANUP_POLICIES);
 
 // Structural view of SessionProfiles. Plugin imports are limited to /records.
 // Sessions owns profile validation, options and expansion at session.start.
@@ -43,13 +46,13 @@ const Assignment = z.strictObject({
   reviewer: Seat, verifier: Seat, judge: Seat.optional(),
 });
 const Receipt = record("pstack.seat", z.strictObject({
-  scope: z.string(), context: Attempt, seats: Assignment,
+  scope: z.string(), context: Attempt, seats: Assignment, cleanup: CleanupPolicy.optional(),
 }), { providerOnly: "pstack" });
 
 export const pstackSeat = actionRef("pstack.seat", {
   description: "Pin the playbook's seats together for one logical attempt of the calling run.",
   input: Attempt,
-  output: Assignment.extend({ seatId: z.string().min(1) }),
+  output: Assignment.extend({ seatId: z.string().min(1), cleanup: CleanupPolicy.optional() }),
 });
 
 export function resolveSeats(roles: Roles, options: Routing<PstackProfiles>, context: Attempt) {
@@ -89,7 +92,12 @@ function scopeOf(caller: Caller) {
   return caller.kind === "host" ? "host" : "handler:" + caller.handler;
 }
 
-export function registerSeats(api: PluginApi, roles: Roles, options: Routing<PstackProfiles>) {
+export function registerSeats(
+  api: PluginApi,
+  roles: Roles,
+  options: Routing<PstackProfiles>,
+  defaultCleanup: WorktreeCleanupPolicy = "on-land",
+) {
   api.declare(Receipt);
   api.action(action(pstackSeat, {
     recovery: "repeat", effect: "record", world: "niwa",
@@ -101,12 +109,12 @@ export function registerSeats(api: PluginApi, roles: Roles, options: Routing<Pst
         const saved = Receipt.schema.parse(row.data);
         if (saved.context.playbook === context.playbook && saved.context.attempt === context.attempt) {
           if (JSON.stringify(saved.context) !== JSON.stringify(context)) throw new Error("Task profile changed within a pinned attempt");
-          return { ...saved.seats, seatId: row.id };
+          return { ...saved.seats, seatId: row.id, cleanup: saved.cleanup ?? defaultCleanup };
         }
       }
       const seats = resolveSeats(roles, options, context);
-      const row = await ctx.emit(Receipt, { scope, context, seats });
-      return { ...seats, seatId: row.id };
+      const row = await ctx.emit(Receipt, { scope, context, seats, cleanup: defaultCleanup });
+      return { ...seats, seatId: row.id, cleanup: defaultCleanup };
     },
   }));
   return (seatId: string, caller: Caller) => {

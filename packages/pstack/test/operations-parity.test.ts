@@ -59,6 +59,11 @@ function runtime(actions: Record<string, Handler> = {}, answers: Record<string, 
       if (name === "pstack.seat") return roles;
       if (name === "pstack.author.options") return { harness: "author", box: { allow: ["project"] } };
       if (name === "git.worktree.create") return tree;
+      if (name === "git.worktree.cleanup") {
+        const policy = input.policy ?? "on-land";
+        const removed = policy === "always" || (policy === "on-land" && input.landed === true);
+        return { id: input.id, policy, removed, ...(removed ? {} : { retainedReason: policy === "keep" ? "policy-keep" : "unlanded" }) };
+      }
       if (name === "git.worktree.list") return { items: [] };
       if (name === "forge.pr.list") return { items: [] };
       if (name === "history.list") return { sessions: [] };

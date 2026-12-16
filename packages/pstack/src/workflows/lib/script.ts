@@ -6,6 +6,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
 import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/script";
 
 import { taskFieldsOf, type PstackTaskProfile as TaskProfile } from "../../task-profile.ts";
@@ -13,13 +14,23 @@ import { taskFieldsOf, type PstackTaskProfile as TaskProfile } from "../../task-
 const TASK = new AsyncLocalStorage<{
   playbook: string;
   profile: TaskProfile;
+  cleanup?: WorktreeCleanupPolicy;
   attempt: number;
   assignments: Map<number, Promise<Assignment>>;
 }>();
 
-export function withTask<T>(niwa: ScriptClient | undefined, playbook: string, input: TaskProfile, fn: () => T): T {
+export function withTask<T>(
+  niwa: ScriptClient | undefined,
+  playbook: string,
+  input: TaskProfile & { cleanup?: WorktreeCleanupPolicy },
+  fn: () => T,
+): T {
   const profile = taskFieldsOf(input);
-  return withClient(niwa, () => TASK.run({ playbook, profile, attempt: 1, assignments: new Map() }, fn));
+  const cleanup = input.cleanup;
+  return withClient(
+    niwa,
+    () => TASK.run({ playbook, profile, ...(cleanup === undefined ? {} : { cleanup }), attempt: 1, assignments: new Map() }, fn),
+  );
 }
 
 export function withAttempt<T>(attempt: number, fn: () => T): T {
@@ -29,6 +40,17 @@ export function withAttempt<T>(attempt: number, fn: () => T): T {
 }
 
 export const taskProfile = (): TaskProfile => TASK.getStore()?.profile ?? {};
+
+/** Explicit cleanup policy supplied on the current playbook's input, if any. */
+export const cleanupInput = (): WorktreeCleanupPolicy | undefined => TASK.getStore()?.cleanup;
+
+/** Effective worktree cleanup policy: explicit input wins over host default (`pstack.seat`), else `"on-land"`. */
+export async function cleanupPolicy(): Promise<WorktreeCleanupPolicy> {
+  const explicit = cleanupInput();
+  if (explicit !== undefined) return explicit;
+  if (TASK.getStore() === undefined) return "on-land";
+  return (await roles()).cleanup ?? "on-land";
+}
 
 const CLIENT = new AsyncLocalStorage<ScriptClient>();
 
@@ -107,7 +129,7 @@ export interface Roles {
   judge?: Seat;
 }
 
-type Assignment = Roles & { seatId: string };
+type Assignment = Roles & { seatId: string; cleanup?: WorktreeCleanupPolicy };
 
 /** A single durable snapshot keeps all panels and the author on the same routing policy. */
 export function roles(attempt?: number): Promise<Assignment> {

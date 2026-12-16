@@ -1,5 +1,6 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 
+import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";
 import { commandSchema, decisionProbe } from "./decision-probe.ts";
 import { localArtifact } from "./feature-artifacts.ts";
 import { gitOut } from "./git.ts";
@@ -41,9 +42,11 @@ export async function reshape(opts: LaneOpts & {
   const baseline = await makeWorktree({ repo: opts.repo.local, base: opts.base, description: "Pre-refactor behavior" });
   const capture = await decisionProbe("characterization-baseline", baseline.path, planned.probe);
   const receipts = [JSON.stringify({ sha: baseline.baseSha, path: baseline.path, predicate: planned.predicate, capture })];
-  if (capture.exit !== 0 || capture.truncated || (planned.compare === "output" && capture.output.trim() === "") ||
+  const baselineOk = !(capture.exit !== 0 || capture.truncated || (planned.compare === "output" && capture.output.trim() === "") ||
       await gitOut("baseline-head", baseline.path, ["rev-parse", "HEAD"]) !== baseline.baseSha ||
-      await gitOut("baseline-clean", baseline.path, ["status", "--porcelain", "--untracked-files=no"]) !== "") {
+      await gitOut("baseline-clean", baseline.path, ["status", "--porcelain", "--untracked-files=no"]) !== "");
+  await settleWorktree(baseline, { landed: false });
+  if (!baselineOk) {
     return { status: "stopped" as const, why: "The baseline did not capture comparable behavior.", receipts };
   }
 
@@ -60,10 +63,13 @@ export async function reshape(opts: LaneOpts & {
       const replay = await makeWorktree({ repo: opts.repo.local, base: artifact.sha, description: "Replay refactoring contract" });
       const observed = await decisionProbe("equivalence", replay.path, planned.probe);
       const proof = JSON.stringify({ before: startAt, after: artifact.sha, path: replay.path, hypothesis: unit.hypothesis, observed });
-      if (observed.exit !== 0 || observed.truncated || (planned.compare === "output" && observed.output !== capture.output) ||
+      const replayOk = !(observed.exit !== 0 || observed.truncated || (planned.compare === "output" && observed.output !== capture.output) ||
           replay.baseSha !== artifact.sha ||
           await gitOut("equivalence-head", replay.path, ["rev-parse", "HEAD"]) !== artifact.sha ||
-          await gitOut("equivalence-clean", replay.path, ["status", "--porcelain", "--untracked-files=no"]) !== "") {
+          await gitOut("equivalence-clean", replay.path, ["status", "--porcelain", "--untracked-files=no"]) !== "");
+      await settleWorktree(replay, { landed: false });
+      if (!replayOk) {
+        await settleUnlandedWorktree(artifact.wt);
         return { kind: "reject" as const, why: "The new artifact did not replay the baseline.", proof };
       }
       const review = await api().ask({
@@ -74,7 +80,11 @@ export async function reshape(opts: LaneOpts & {
         proof,
       ]));
       const trail = JSON.stringify({ proof, review });
-      return review.keep ? { kind: "keep" as const, artifact, proof: trail } : { kind: "reject" as const, why: review.why, proof: trail };
+      if (!review.keep) {
+        await settleUnlandedWorktree(artifact.wt);
+        return { kind: "reject" as const, why: review.why, proof: trail };
+      }
+      return { kind: "keep" as const, artifact, proof: trail };
     });
     receipts.push(result.proof);
     if (result.kind === "reject") {

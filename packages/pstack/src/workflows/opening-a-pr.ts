@@ -6,7 +6,7 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { playbookInput } from "./lib/inputs.ts";
 import { prBriefing } from "./lib/pr-briefing.ts";
-import { forgeRepo, roles, withTask } from "./lib/script.ts";
+import { cleanupPolicy, forgeRepo, roles, withTask } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
 declare const z: ScriptApi["z"];
@@ -26,15 +26,16 @@ export default workflow(
       { title: "Open", detail: "Ready for review, not a draft" },
     ],
   },
-  async ({ task, repo, base, branch, number, complexity, risk, budget }, niwa) => withTask(niwa, "opening-a-pr", { complexity, risk, budget }, async () => {
+  async ({ task, repo, base, branch, number, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "opening-a-pr", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
+    const policy = await cleanupPolicy();
     niwa.phase("Write");
     const wt = await makeWorktree({ repo: repo.local, base: branch, description: `Read ${branch} against ${base}` });
     let briefing;
     try {
       briefing = await prBriefing("write", { task, base, branch, head: wt.baseSha, cwd: wt.path, writer: seats.lead });
     } finally {
-      await removeWorktree(wt, true);
+      if (policy !== "keep") await removeWorktree(wt, true);
     }
     niwa.phase("Open");
     const { title, body } = briefing;

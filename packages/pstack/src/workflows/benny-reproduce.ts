@@ -63,6 +63,7 @@ export default workflow(
       "pstack.author.options",
       "box.net@{data.repo.host}",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{data.worktrees}/*",
       "pstack.pr.bind",
       "forge.pr.ensure@{data.repo.host}/{data.repo.path}/pr/*",

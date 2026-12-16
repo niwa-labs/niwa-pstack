@@ -6,8 +6,9 @@ import type { ScriptApi } from "@niwa-labs/script";
 
 import { gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
-import { api, authorOptions, forgeRepo, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
+import { api, authorOptions, cleanupPolicy, forgeRepo, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { isRefusal } from "./lib/catalog.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./lib/cleanup.ts";
 import { brief } from "./lib/texts.ts";
 import { trunkAffects } from "./lib/trunk.ts";
 import text from "./texts/babysit.json";
@@ -58,6 +59,7 @@ export default workflow(
       "request.ask",
       "box.net@{repo.host}",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "forge.pr.read@{repo.host}/{repo.path}",
       "forge.checks.read@{repo.host}/{repo.path}",
@@ -73,9 +75,10 @@ export default workflow(
       { title: "CI", detail: "The head's pipeline, and fixes of its own failures in drive" },
     ],
   },
-  async ({ task, repo, pr: number, mode, rounds, expected, complexity, risk, budget }, niwa) => withTask(niwa, "babysit", { complexity, risk, budget }, async () => {
+  async ({ task, repo, pr: number, mode, rounds, expected, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "babysit", { complexity, risk, budget, cleanup }, async () => {
     niwa.log?.(`Babysit ${mode} for ${repo.host}/${repo.path} PR ${number}`);
     let seats = await roles();
+    const policy = await cleanupPolicy();
     const target = forgeRepo(repo);
     const pr = { repo: target, number };
     let retried = false;
@@ -92,6 +95,14 @@ export default workflow(
     frontier ??= read;
     if (read.state !== "open" || read.autoMerge) return { status: "reported" as const, mode, head: read.head, threads: [], ci: "unread", why: read.autoMerge ? "The forge already owns a queued landing." : `The pull request reads ${read.state}.` };
     const wt = await makeWorktree({ repo: repo.local, base: read.head, description: `Babysit ${String(number)}` });
+    let threadFixAttempted = false;
+    let pushedWtHead: string | undefined;
+    const settleInspectWt = async (failed = false) => {
+      if (pushedWtHead !== undefined) await settleWorktree(wt, { policy, landed: true, expectedHead: pushedWtHead });
+      else if (failed || threadFixAttempted) await settleUnlandedWorktree(wt, { policy });
+      else await settleWorktree(wt, { policy, landed: false });
+    };
+    const runInspect = async () => {
 
     niwa.phase("Conflicts");
     const trunk = await trunkAffects("trunk", { pr, base: read.base, cwd: wt.path });
@@ -177,6 +188,7 @@ export default workflow(
       if (real.length > 0) {
         const { binding } = await niwa.call("pstack.pr.binding", { ...pr, head }, { key: "thread-binding" }) as { binding?: { worktree: { branch: string; repo: string } } };
         if (binding?.worktree.branch !== read.branch || binding.worktree.repo !== repo.local) return blocked("The current head has no authoring receipt for the repository and branch needing review fixes.");
+        threadFixAttempted = true;
         const author = await niwa.sessions.open({ ...await authorOptions("thread-fix", wt.path), key: "thread-fix" });
         const repair = await author.ask(
           brief(stepTag("babysit", "thread-fix"), text, task, [
@@ -198,6 +210,7 @@ export default workflow(
           return blocked("PR head does not match a fast-forward review repair", pushed.head);
         }
         head = repair.sha;
+        pushedWtHead = repair.sha;
         for (const thread of real) await reply(thread.discussion, "Fixed in " + head + ". " + repair.proof);
       }
       // A repair changes the evidence for a noise verdict. Leave such threads open for the next pass.
@@ -281,19 +294,35 @@ export default workflow(
             const { binding } = await niwa.call("pstack.pr.binding", { ...pr, head }, { key: `fix-binding-${round}` }) as { binding?: { worktree: { branch: string; repo: string } } };
             if (binding?.worktree.branch !== read.branch || binding.worktree.repo !== repo.local) return blocked("The red head has no authoring receipt for this repository and branch.");
             const fix = await makeWorktree({ repo: repo.local, base: head, description: `Fix the head of ${number}` });
-            const author = await niwa.sessions.open({ ...await authorOptions(`author-${round}`, fix.path, { attempt: repairs }), key: `author-${round}` });
-            const repair = await author.ask(brief(stepTag("babysit", "repair"), text, task, [
-              `Repair only the change's diagnosed CI failure from ${head}, verify it, and publish a fast-forward to ${read.branch}. Stop if the remote head changed.`,
-              "Do not rebase, retarget, force-push, merge, edit other refs or reply to threads.", done.why,
-            ]), { schema: z.discriminatedUnion("kind", [
-              z.strictObject({ kind: z.literal("pushed"), sha: z.string().regex(/^[0-9a-f]{40,64}$/) }),
-              z.strictObject({ kind: z.literal("blocked"), why: z.string().trim().min(1) }),
-            ]), key: `repair-${round}` }).finally(() => author.end({ key: `author-${round}-end` }));
-            if (repair.kind === "blocked") return blocked(repair.why);
-            const after = await readPr(`after-repair-${round}`);
-            if (!sameFrontier(read, after, repair.sha) || after.head === head ||
-                (await gitRun(`fix-ancestor-${round}`, fix.path, ["merge-base", "--is-ancestor", head, repair.sha])).exit !== 0) return blocked("PR head does not match a fast-forward repair");
-            head = after.head;
+            let fixPushed: string | undefined;
+            try {
+              const author = await niwa.sessions.open({ ...await authorOptions(`author-${round}`, fix.path, { attempt: repairs }), key: `author-${round}` });
+              const repair = await author.ask(brief(stepTag("babysit", "repair"), text, task, [
+                `Repair only the change's diagnosed CI failure from ${head}, verify it, and publish a fast-forward to ${read.branch}. Stop if the remote head changed.`,
+                "Do not rebase, retarget, force-push, merge, edit other refs or reply to threads.", done.why,
+              ]), { schema: z.discriminatedUnion("kind", [
+                z.strictObject({ kind: z.literal("pushed"), sha: z.string().regex(/^[0-9a-f]{40,64}$/) }),
+                z.strictObject({ kind: z.literal("blocked"), why: z.string().trim().min(1) }),
+              ]), key: `repair-${round}` }).finally(() => author.end({ key: `author-${round}-end` }));
+              if (repair.kind === "blocked") {
+                await settleUnlandedWorktree(fix, { policy });
+                return blocked(repair.why);
+              }
+              const after = await readPr(`after-repair-${round}`);
+              if (!sameFrontier(read, after, repair.sha) || after.head === head ||
+                  (await gitRun(`fix-ancestor-${round}`, fix.path, ["merge-base", "--is-ancestor", head, repair.sha])).exit !== 0) {
+                await settleUnlandedWorktree(fix, { policy });
+                return blocked("PR head does not match a fast-forward repair");
+              }
+              fixPushed = repair.sha;
+              head = after.head;
+              await settleWorktree(fix, { policy, landed: true, expectedHead: fixPushed });
+            } catch (error) {
+              if (fixPushed === undefined && isRefusal(error)) {
+                await settleUnlandedWorktree(fix, { policy });
+              }
+              throw error;
+            }
             break;
           }
           default: {
@@ -318,6 +347,15 @@ export default workflow(
     return { status: ready ? ("merge-ready" as const) : ("blocked" as const), mode, threads, ci: ci.outcome, head: final.head,
       repeat,
       ...(remaining.length === 0 ? {} : { why: `Open discussions: ${[...new Set(remaining.map(one => one.discussion))].join(", ")}` }) };
+    };
+    try {
+      const result = await runInspect();
+      await settleInspectWt();
+      return result;
+    } catch (error) {
+      if (isRefusal(error)) await settleInspectWt(true);
+      throw error;
+    }
     };
 
     if (mode !== "drive") return inspect();

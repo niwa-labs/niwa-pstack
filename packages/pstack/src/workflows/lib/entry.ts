@@ -7,7 +7,7 @@ import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
 import { runBuiltin } from "./catalog.ts";
-import { evalControlsSchema, noProseFieldsSchema, reframeFieldsSchema, repoSchema, statechartFieldsSchema, taskFields } from "./inputs.ts";
+import { cleanupField, evalControlsSchema, noProseFieldsSchema, reframeFieldsSchema, repoSchema, statechartFieldsSchema, taskFields } from "./inputs.ts";
 import { roles, seatOptions, stepTag, withTask } from "./script.ts";
 import worker from "../texts/worker.json";
 
@@ -124,6 +124,7 @@ const decision = z.discriminatedUnion("kind", [
 
 export const input = z.strictObject({
   ...taskFields(),
+  ...cleanupField(),
   request: z.string().min(1).max(4000).describe("What you want pstack to do, in your own words"),
   repo: repoSchema(),
   worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),

@@ -5,6 +5,7 @@
 
 import { action, coveringRule } from "@niwa-labs/core";
 import type { ActionRef } from "@niwa-labs/core";
+import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
 import { AGENT, BUILTIN_WORKFLOW, plugin } from "@niwa-labs/plugin";
 import type { Plugin } from "@niwa-labs/plugin";
 import { GLANCE_SLICE, SURFACE_SOURCE, UI_MODULE } from "@niwa-labs/surface/contract";
@@ -17,7 +18,7 @@ import { BENNY_PORTS, PORT_ACTIONS } from "./ports.ts";
 import { BennyReported, bennyReport, pstackAuthorOptions, pstackRoles } from "./records.ts";
 import { registerPrBindings } from "./pr-binding.ts";
 import { registerResearch } from "./research-actions.ts";
-import { registerSeats } from "./routing.ts";
+import { CleanupPolicy, registerSeats } from "./routing.ts";
 import type { PstackProfiles, Routing } from "./routing.ts";
 import { Roles } from "./roles.ts";
 import { createPstackSurface } from "./surface.ts";
@@ -36,6 +37,8 @@ export interface PstackOptions<P extends PstackProfiles = PstackProfiles> extend
   readonly benny?: BennyOptions;
   /** Gate built-in playbooks as candidates until the suite promotes them. Default: false. */
   readonly gated?: boolean;
+  /** Default worktree cleanup policy when playbook input omits `cleanup`. Default: "on-land". */
+  readonly cleanup?: WorktreeCleanupPolicy;
 }
 
 /** What Benny is given: the repository the reports are about. */
@@ -65,6 +68,7 @@ const BENNY_PROMPT = [
 /** The pstack plugin. It needs the sessions and git modules before it and the workflow module after it. */
 export function pstackPlugin<P extends PstackProfiles = {}>(options: PstackOptions<P>): Plugin {
   const roles = Roles.parse(options.roles);
+  const defaultCleanup = CleanupPolicy.parse(options.cleanup ?? "on-land");
   const forges = [...(options.forges ?? [])];
   const research = researchSettings(options.extensions ?? []);
   const withResearch = research.length > 0;
@@ -98,7 +102,7 @@ export function pstackPlugin<P extends PstackProfiles = {}>(options: PstackOptio
     api.offer(UI_MODULE, surface.uiModule);
     if (withResearch) registerResearch(api, research);
     registerPrBindings(api);
-    const assignedAuthor = registerSeats(api, roles, options);
+    const assignedAuthor = registerSeats(api, roles, options, defaultCleanup);
     for (const one of upstreamActions(() => api.home())) api.action(one);
     api.action(action(pstackRoles, { recovery: "repeat", effect: "read", world: "niwa", run: () => roles }));
     const benny = options.benny;

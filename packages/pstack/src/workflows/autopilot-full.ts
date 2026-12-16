@@ -1,9 +1,11 @@
 // Autopilot-full: independent nodes build in parallel off trunk. Landing follows plan order and requires a current go.
 
+import type { Worktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 import type { output } from "zod";
 
 import { countersign, supervisedDelivery } from "./lib/autopilot.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./lib/cleanup.ts";
 import { gitRun } from "./lib/git.ts";
 import { currentPlan, goFound } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
@@ -45,6 +47,7 @@ export default workflow(
       "session.end",
       "request.ask",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*",
@@ -65,7 +68,7 @@ export default workflow(
       { title: "Land", detail: "Each verified node lands under the merge policy" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, method, complexity, risk, budget }, niwa) => withTask(niwa, "autopilot-full", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, plan: of, method, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "autopilot-full", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     const target = forgeRepo(repo);
     const change = `${target.host}/${target.path}`;
@@ -74,6 +77,7 @@ export default workflow(
     let nodes = openNodes(plan);
     const known = new Set(nodes.map(({ id }) => id));
     const rows = new Map<string, output<typeof row>>();
+    const tracked = new Map<string, { wt: Worktree; head: string }>();
     const checkpoint = async (item: output<typeof row>) => {
       rows.set(item.node, item);
       await niwa.emit(Checkpoint, { ...item, plan: of, project: change }, { key: `checkpoint-${item.node}` });
@@ -126,6 +130,7 @@ export default workflow(
           await checkpoint({ node: node.id, revision: plan.rev, verified: false, go, blocked: delivery.result.reason });
           continue;
         }
+        tracked.set(node.id, { wt: done.built.wt, head: done.pr.head });
         const result = { node: node.id, revision: plan.rev, pr: done.pr.number, head: done.pr.head,
           worktree: done.built.wt.path, branch: done.built.wt.branch, verified: done.verified, go };
         if (!done.verified) {
@@ -147,6 +152,10 @@ export default workflow(
         }
         await checkpoint({ ...result, gate, ...(landed === undefined ? {} : { landed: z.json().parse(landed) }) });
       }
+    }
+    for (const [nodeId, entry] of tracked) {
+      if (merged.has(nodeId)) await settleWorktree(entry.wt, { landed: true, expectedHead: entry.head });
+      else await settleUnlandedWorktree(entry.wt);
     }
     return { status: "done" as const, nodes: [...known].map(id => {
       const observed = rows.get(id);

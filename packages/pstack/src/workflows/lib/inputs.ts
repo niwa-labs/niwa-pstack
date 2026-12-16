@@ -5,7 +5,7 @@
 
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { BUDGET, COMPLEXITY, RISK } from "../../task-profile.ts";
+import { BUDGET, CLEANUP_POLICIES, COMPLEXITY, RISK } from "../../task-profile.ts";
 
 /** The zod of the script. */
 export function zod(): ScriptApi["z"] {
@@ -34,10 +34,22 @@ export function taskFields() {
   };
 }
 
+/** Optional per-run worktree cleanup policy overriding the host default. */
+export function cleanupField() {
+  const z = zod();
+  return {
+    cleanup: z
+      .enum(CLEANUP_POLICIES)
+      .optional()
+      .describe('Worktree cleanup policy after landing or completion (default "on-land")'),
+  };
+}
+
 export function playbookInput() {
   const z = zod();
   return z.strictObject({
     ...taskFields(),
+    ...cleanupField(),
     task: z.string().min(1).max(4000),
     repo: repoSchema(),
     worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),

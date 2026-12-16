@@ -6,6 +6,7 @@ import { makeWorktree, removeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
 import { boundaryArchitecture, changeResult, changedSchema, frame, titleOf } from "./lib/change.ts";
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { build, deliverBuilt } from "./lib/lane.ts";
@@ -15,7 +16,7 @@ import { artifactName, evidenceSchema, exactCheckout, localAuthor, publishVerifi
 import { traceResultSchema } from "./lib/trace-reduction.ts";
 import { gitOut } from "./lib/git.ts";
 import { brief } from "./lib/texts.ts";
-import { roles, stepTag, withTask } from "./lib/script.ts";
+import { cleanupPolicy, roles, stepTag, withTask } from "./lib/script.ts";
 import text from "./texts/perf-issue.json";
 
 declare const workflow: ScriptApi["workflow"];
@@ -63,6 +64,7 @@ export default workflow(
       "git.worktree.create",
       "git.worktree.get",
       "git.worktree.remove",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*",
@@ -81,8 +83,9 @@ export default workflow(
       { title: "Verify", detail: "Include the measurements in the pull request and verify it independently" },
     ],
   },
-  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "perf-issue", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "perf-issue", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
+    const policy = await cleanupPolicy();
     niwa.phase("Frame");
     const { crossesBoundary, ...got } = await frame(text, {
       task,
@@ -151,7 +154,11 @@ export default workflow(
           const head = await exactCheckout(wt, `${key}-head`);
           const parent = await gitOut(`${key}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", head]);
           const harnessEdits = spec.harnessPaths.length ? await gitOut(`${key}-harness`, wt.path, ["diff", "--name-only", trunkHead, head, "--", ...spec.harnessPaths.map((path) => `:(literal)${path}`)]) : "";
-          if (parent !== `${head} ${trunkHead}` || harnessEdits) { traces.push({ attempt, head, blocked: "The attempt changed the harness or did not add one focused commit" }); continue; }
+          if (parent !== `${head} ${trunkHead}` || harnessEdits) {
+            traces.push({ attempt, head, blocked: "The attempt changed the harness or did not add one focused commit" });
+            await settleUnlandedWorktree(wt, { policy });
+            continue;
+          }
           niwa.phase("Measure");
           const profile = await profileRun(`${key}-profile`, wt.path, spec);
           const pair = await paired(key, trunk.path, wt.path, got.measure, spec, reference.work);
@@ -169,7 +176,10 @@ export default workflow(
           const atTarget = pair.after && (got.direction === "lower" ? pair.after.max <= got.target : pair.after.min >= got.target);
           if (!pair.before || !pair.after || !atTarget || !separated(pair.before, pair.after, got.direction) ||
               !beforeTrace || !afterTrace?.count || beforeTrace.format !== afterTrace.format ||
-              !gate.complete || gate.exit !== 0) continue;
+              !gate.complete || gate.exit !== 0) {
+            await settleUnlandedWorktree(wt, { policy });
+            continue;
+          }
 
           niwa.phase("Verify");
           const proof = `${spec.surface} via ${spec.driver}: ${pair.before.median} to ${pair.after.median} ${spec.unit}, delta ${pair.after.median - pair.before.median}. Traces ${trunk.path}/${spec.profilePath} (${beforeTrace.sha256}) and ${wt.path}/${spec.profilePath} (${afterTrace.sha256}).`;
@@ -181,11 +191,11 @@ export default workflow(
         }
         return inconclusive("No measured attempt reached the unchanged target beyond run-to-run variation with the regression gate green", last);
       } finally {
-        if (!calibration.evidence.capture) await removeWorktree(trunk);
+        if (!calibration.evidence.capture && policy !== "keep") await removeWorktree(trunk);
       }
     }
     const baseline = await measure("baseline", trunk.path, got.measure);
-    await removeWorktree(trunk, true);
+    if (policy !== "keep") await removeWorktree(trunk, true);
     if (baseline === null) throw new Error("Baseline measurement did not return a finite number; fix the measurement before changing code");
     niwa.phase("Fix");
     const metric = "Use the same workload, driver and frozen measurement throughout: " + got.measure;

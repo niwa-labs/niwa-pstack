@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -111,6 +111,24 @@ function setup(answers: Record<string, unknown>, actions: Record<string, Handler
         case "git.worktree.remove":
           git(local, "worktree", "remove", "--force", join(worktrees, String(input.id)));
           return {};
+        case "git.worktree.cleanup": {
+          const id = String(input.id);
+          const policy = String(input.policy ?? "on-land");
+          const path = join(worktrees, id);
+          if (!existsSync(path)) return { id, policy, removed: false, retainedReason: "already-removed" };
+          if (policy === "keep") return { id, policy, removed: false, retainedReason: "policy-keep" };
+          if (policy === "always") {
+            git(local, "worktree", "remove", "--force", path);
+            return { id, policy, removed: true };
+          }
+          if (git(path, "status", "--porcelain") !== "") return { id, policy, removed: false, retainedReason: "dirty" };
+          const cur = git(path, "rev-parse", "HEAD");
+          if (input.expectedHead !== undefined && cur !== input.expectedHead) return { id, policy, removed: false, retainedReason: "head-mismatch" };
+          const ahead = Number(git(path, "rev-list", "--count", `${initial}..HEAD`));
+          if (ahead > 0 && input.landed !== true) return { id, policy, removed: false, retainedReason: "unlanded" };
+          git(local, "worktree", "remove", path);
+          return { id, policy, removed: true };
+        }
         case "proc.run": {
           const ran = Bun.spawnSync(input.cmd as string[], { cwd: input.cwd as string, stdout: "pipe", stderr: "pipe" });
           return { exit: ran.exitCode, tail: ran.stdout.toString() + ran.stderr.toString(), truncated: false };

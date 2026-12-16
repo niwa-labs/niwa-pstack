@@ -61,6 +61,12 @@ function runtime(answers: Record<string, unknown>, actions: Record<string, unkno
       switch (name) {
         case "pstack.seat": return roles;
         case "git.worktree.create": return { id: "checkout", repo: "/repo", branch: "topic", path: "/trees/checkout" };
+        case "git.worktree.cleanup": {
+          const req = (input ?? {}) as { id: string; policy?: string; landed?: boolean };
+          const policy = req.policy ?? "on-land";
+          const removed = policy === "always" || (policy === "on-land" && req.landed === true);
+          return { id: req.id, policy, removed, ...(removed ? {} : { retainedReason: policy === "keep" ? "policy-keep" : "unlanded" }) };
+        }
         case "pstack.author.options": return { harness: "author", cwd: "/trees/checkout", box: { allow: ["project"] } };
         case "proc.run": return { exit: 0, tail: sha, truncated: false };
         case "forge.pr.ensure": return { pr: { number: 7 }, head: sha };
@@ -119,6 +125,22 @@ async function featureGit() {
     "git.worktree.get": ({ id }: { id: string }) => {
       const path = join(worktrees, id);
       return { head: gitIn(path, "rev-parse", "HEAD"), dirty: gitIn(path, "status", "--porcelain") !== "" };
+    },
+    "git.worktree.cleanup": ({ id, policy = "on-land", landed, expectedHead }: { id: string; policy?: string; landed?: boolean; expectedHead?: string }) => {
+      const path = join(worktrees, id);
+      if (!existsSync(path)) return { id, policy, removed: false, retainedReason: "already-removed" };
+      if (policy === "keep") return { id, policy, removed: false, retainedReason: "policy-keep" };
+      if (policy === "always") {
+        gitIn(repo, "worktree", "remove", "--force", path);
+        return { id, policy, removed: true };
+      }
+      if (gitIn(path, "status", "--porcelain") !== "") return { id, policy, removed: false, retainedReason: "dirty" };
+      const cur = gitIn(path, "rev-parse", "HEAD");
+      if (expectedHead !== undefined && cur !== expectedHead) return { id, policy, removed: false, retainedReason: "head-mismatch" };
+      const ahead = Number(gitIn(path, "rev-list", "--count", `${base}..HEAD`));
+      if (ahead > 0 && landed !== true) return { id, policy, removed: false, retainedReason: "unlanded" };
+      gitIn(repo, "worktree", "remove", path);
+      return { id, policy, removed: true };
     },
     "pstack.author.options": ({ place }: { place: string }) => ({ harness: "author", cwd: place, box: { allow: ["project", { net: fixture.repo.host }] } }),
     "proc.run": ({ cmd, cwd }: { cmd: string[]; cwd: string }) => {

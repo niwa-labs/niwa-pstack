@@ -3,10 +3,12 @@
 // lead recommends one. Nothing is opened for review: the variants stay in their worktrees for the owner to look at.
 
 import { makeWorktree } from "@niwa-labs/flow-code";
+import type { Worktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
 import { runBuiltin } from "./lib/catalog.ts";
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { compareArchitecture } from "./lib/decision-architecture.ts";
 import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { playbookInput } from "./lib/inputs.ts";
@@ -67,7 +69,7 @@ export default workflow(
       z.strictObject({ status: z.literal("no-decision"), why: z.string(), continuation: continuationResult.optional() }),
     ]),
     uses: [
-      "pstack.seat", "session.start.*", "session.ask", "session.end", "pstack.author.options", "git.worktree.create",
+      "pstack.seat", "session.start.*", "session.ask", "session.end", "pstack.author.options", "git.worktree.create", "git.worktree.cleanup",
       "proc.run@{worktrees}/*", "request.ask", "workflow.list", "workflow.start",
       "harness.list", "session.start", "box.net@{repo.host}", "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*", "forge.pr.read@{repo.host}/{repo.path}",
@@ -80,8 +82,9 @@ export default workflow(
       { title: "Recommend", detail: "The lead picks one" },
     ],
   },
-  async ({ task, repo, worktrees, base, handoff, complexity, risk, budget }, niwa) => withTask(niwa, "prototype", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, handoff, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "prototype", { complexity, risk, budget, cleanup }, async () => {
     let seats = await roles();
+    const created: Worktree[] = [];
     niwa.phase("Scope");
     const scope = await niwa.ask(
       { ...seatOptions(seats.lead), mode: "ask", cwd: repo.local, schema: scoped, key: "scope" },
@@ -92,7 +95,7 @@ export default workflow(
     );
     const handoffArgs = (evidence: string) => {
       const context = "\n\nPrototype evidence: " + evidence;
-      return { ...taskProfile(), repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - context.length)) + context.slice(0, 4000) };
+      return { ...taskProfile(), ...(cleanup === undefined ? {} : { cleanup }), repo, base, worktrees, task: task.slice(0, Math.max(0, 4000 - context.length)) + context.slice(0, 4000) };
     };
     const continueTo = async (route: Z.output<typeof continuation> | undefined, evidence: string): Promise<{ continuation?: Z.output<typeof continuationResult> }> => {
       if (handoff === false || route === undefined) return {};
@@ -150,6 +153,7 @@ export default workflow(
     const buildRound = async (variants: Z.output<typeof variantList>, prior: string | undefined) => {
       const built = await niwa.parallel(variants.map((variant) => async () => {
         const wt = await makeWorktree({ repo: repo.local, base, description: `Prototype ${variant.name}: ${scope.decision}`.slice(0, 120) });
+        created.push(wt);
         const author = await niwa.sessions.open({
           ...await authorOptions(`author-${variant.name}`, wt.path),
           box: { only: ["project", "toolchains"] }, visible: [], key: `author-${variant.name}`,
@@ -199,6 +203,7 @@ export default workflow(
           return { name: one.name, html };
         }));
         const comparison = await makeWorktree({ repo: repo.local, base, description: "Prototype comparison switcher" });
+        created.push(comparison);
         switcher = await buildSwitcher(comparison.path, entries);
       }
       const names = new Set(variants.map(({ name }) => name));
@@ -231,15 +236,22 @@ export default workflow(
             selected: result.built.find(({ name }) => name === picked.recommend)?.path,
             variant: picked.recommend, decision: scope.decision, why: picked.why, switcher: result.switcher,
           });
-          return {
+          const resultValue = {
             status: "decided" as const, decision: scope.decision, variants: result.built, recommend: picked.recommend, why: picked.why,
             ...(result.switcher === undefined ? {} : { switcher: result.switcher }),
             next: { route: picked.route ?? "feature" as const, evidence: selected, args: handoffArgs(selected) },
             ...await continueTo(picked.route, selected),
           };
+          for (const wt of created) {
+            await settleUnlandedWorktree(wt);
+          }
+          return resultValue;
         }
         case "stop":
           niwa.phase("Recommend");
+          for (const wt of created) {
+            await settleUnlandedWorktree(wt);
+          }
           return { status: "no-decision" as const, why: picked.why };
         case "revise":
           variants = picked.variants;

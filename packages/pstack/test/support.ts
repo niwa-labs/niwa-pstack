@@ -346,6 +346,8 @@ export interface PstackHostOptions {
   readonly plugins?: readonly Plugin[];
   /** Gate built-in playbooks behind suite promotion. Default: false. */
   readonly gated?: boolean;
+  /** Default worktree cleanup policy on the pstack plugin. Default: "on-land". */
+  readonly cleanup?: PstackOptions["cleanup"];
   /** Hooks run before matching pstack actions execute, for fault/denial injection in tests. */
   readonly beforeAction?: Readonly<Record<string, () => void | Promise<void>>>;
   /** Optional transcript tool-call records returned by fixture history.read for a session. */
@@ -413,6 +415,7 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
     ...options.routing,
     forges: [FORGE_HOST],
     ...(options.gated === undefined ? {} : { gated: options.gated }),
+    ...(options.cleanup === undefined ? {} : { cleanup: options.cleanup }),
     ...(options.extensions === undefined ? {} : { extensions: options.extensions }),
     ...(options.benny === false ? {} : { benny: { repo: { host: FORGE_HOST, path: PROJECT, local: repo } } }),
   });

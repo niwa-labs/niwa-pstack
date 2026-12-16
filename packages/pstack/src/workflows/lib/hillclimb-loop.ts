@@ -3,6 +3,7 @@ import { makeWorktree } from "@niwa-labs/flow-code";
 import type { Worktree } from "@niwa-labs/flow-code";
 
 import { frame, titleOf } from "./change.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";
 import { gitOut } from "./git.ts";
 import { zod } from "./inputs.ts";
 import { deliverBuilt } from "./lane.ts";
@@ -70,6 +71,7 @@ export async function runMeasuredClimb(opts: {
   let lastAuthor: SessionAddress | null = null;
   let next = "";
   let delivery: null | { number: number; head: string; verified: boolean } = null;
+  const created: Worktree[] = [];
   const ledgerName = `.pstack-hillclimb-${initial.id}/decision.tsv`;
   if (!/^\.pstack-hillclimb-[a-zA-Z0-9_-]+\/decision\.tsv$/.test(ledgerName)) throw new Error("Cannot allocate a safe hillclimb decision log path");
   const ledgerPath = `${worktrees}/${ledgerName}`;
@@ -154,6 +156,7 @@ export async function runMeasuredClimb(opts: {
       const number = first + index;
       const idea = batch[index]!;
       if (!result.ok || !result.value.valid) {
+        if (result.ok) created.push(result.value.wt);
         measured.push({ index, valid: false as const, row: {
           attempt: number, hypothesis: idea.hypothesis, before: current, after: null, verdict: "reverted" as const,
           tests: "not run", note: result.ok ? "Invalid commit or harness changed" : result.error.message,
@@ -162,6 +165,7 @@ export async function runMeasuredClimb(opts: {
         continue;
       }
       const build = result.value;
+      created.push(build.wt);
       const key = `climb-${number}`;
       const pair = await paired(key, winner.path, build.wt.path, metric, workload, reference.work);
       const gate = await replay(`${key}-gate`, build.wt.path, workload.gate);
@@ -194,14 +198,25 @@ export async function runMeasuredClimb(opts: {
     for (const one of measured) { rows.push(one.row); ledger = await writeLedger(); }
     if (rows.length >= min && reached()) why = "The target and attempt floor were met";
   }
+  let publishedWinner = false;
   if (opts.publish && lastAuthor) {
     await publishVerified("climb-publish", winner, head, winningAttempt);
+    publishedWinner = true;
     const done = await deliverBuilt("climb", {
       playbook: text, repo, base, worktrees, roles: await roles(winningAttempt), task, title: titleOf(task),
       prEvidence: `${reference.median} to ${best} ${workload.unit}. Decision log: ${ledgerPath} (${artifactName(ledger)}).`,
       verification: [`Re-run ${metric} on ${workload.surface} via ${workload.driver}`, `Run the unchanged gate ${workload.gate}`],
     }, { wt: winner, sha: head, author: lastAuthor, summary: rows.filter((one) => one.verdict === "kept").map((one) => one.hypothesis).join("\n") });
     delivery = { number: done.pr.number, head: done.pr.head, verified: done.verified };
+  }
+  if (winner.id !== initial.id) {
+    await settleWorktree(initial, { landed: false });
+  } else if (!publishedWinner) {
+    await settleUnlandedWorktree(initial);
+  }
+  for (const wt of created) {
+    if (publishedWinner && wt.id === winner.id) continue;
+    await settleUnlandedWorktree(wt);
   }
   return finish(why);
 }

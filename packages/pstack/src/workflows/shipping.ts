@@ -6,11 +6,13 @@ import type { ScriptApi } from "@niwa-labs/script";
 import type { output } from "zod";
 
 import { isRefusal } from "./lib/catalog.ts";
+import { settleWorktree } from "./lib/cleanup.ts";
+import type { CleanupSummary } from "./lib/cleanup.ts";
 import { gitRun } from "./lib/git.ts";
 import { currentPlan } from "./lib/go.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { pinPreparedHead } from "./lib/operations-restack.ts";
-import { forgeRepo, withTask } from "./lib/script.ts";
+import { cleanupPolicy, forgeRepo, withTask } from "./lib/script.ts";
 import { ship } from "./lib/ship.ts";
 import type { Shipped } from "./lib/ship.ts";
 import { restack } from "./lib/trunk.ts";
@@ -45,9 +47,11 @@ export default workflow(
     }),
     output: z.strictObject({ status: z.enum(["landed", "stopped"]), prs: z.array(z.json()), handoff: handoff.optional() }),
     uses: [
+      "pstack.seat",
       "git.worktree.create",
       "git.worktree.get",
       "git.worktree.remove",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "pstack.pr.binding",
       "forge.pr.merge@{repo.host}/{repo.path}/pr/*",
@@ -60,15 +64,16 @@ export default workflow(
     ],
     phases: [{ title: "Land", detail: "Bottom up, one at a time" }],
   },
-  async ({ repo, base, plan, prs, method, complexity, risk, budget }, niwa) => withTask(niwa, "shipping", { complexity, risk, budget }, async () => {
+  async ({ repo, base, plan, prs, method, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "shipping", { complexity, risk, budget, cleanup }, async () => {
     niwa.phase("Land");
     if (new Set(prs.map(({ number }) => number)).size !== prs.length) throw new Error("Shipping needs distinct pull requests in bottom-up order.");
+    const policy = await cleanupPolicy();
     const revision = await currentPlan("shipping-plan", plan);
     const target = forgeRepo(repo);
     const read = async (key: string, number: number) => await niwa.call("forge.pr.read", { repo: target, number }, { key }) as Pr;
     // A checkout to read the patches against trunk in: the pull requests' heads are in the local clone.
     const wt = await makeWorktree({ repo: repo.local, base, description: "Read the stack against trunk" });
-    const done: Shipped[] = [];
+    const done: Array<Shipped & { cleanup?: CleanupSummary }> = [];
     let next: output<typeof handoff> | undefined;
     let continued: { head: string; branch: string } | undefined;
     try {
@@ -96,7 +101,30 @@ export default workflow(
           done.push({ outcome: "refused", pr: one.number, missing: [{ name: "merge", why: "Could not confirm the exact merge result into trunk." }] });
           break;
         }
-        done.push(landed);
+        let cleaned: CleanupSummary | undefined;
+        try {
+          const { binding } = (await niwa.call(
+            "pstack.pr.binding",
+            { repo: target, number: one.number, head: pr.head },
+            { key: `merged-binding-${one.number}` },
+          )) as { binding?: { worktree?: { id?: string; path?: string; branch?: string; repo?: string } } };
+          const boundId = binding?.worktree?.id;
+          if (typeof boundId === "string" && boundId.length > 0) {
+            cleaned = await settleWorktree(
+              {
+                id: boundId,
+                ...(binding?.worktree?.path ? { path: binding.worktree.path } : {}),
+                ...(binding?.worktree?.branch ? { branch: binding.worktree.branch } : {}),
+                ...(binding?.worktree?.repo ? { repo: binding.worktree.repo } : {}),
+              },
+              { policy, landed: true, expectedHead: pr.head },
+            );
+          }
+        } catch (error) {
+          if (!isRefusal(error)) throw error;
+          niwa.log?.(`Worktree cleanup skipped after merging PR ${one.number}: ${(error as Error).message}`);
+        }
+        done.push(cleaned === undefined ? landed : { ...landed, cleanup: cleaned });
         if (!upper || !child || child.base !== pr.branch) continue;
         const fresh = await read(`after-parent-${upper.number}`, upper.number);
         if (fresh.state !== "open" || fresh.branch !== child.branch || fresh.head !== child.head || fresh.autoMerge || (fresh.base !== child.base && fresh.base !== base)) {
@@ -137,7 +165,7 @@ export default workflow(
         break;
       }
     } finally {
-      if (next?.worktree === undefined) await removeWorktree(wt, true);
+      if (next?.worktree === undefined && policy !== "keep") await removeWorktree(wt, true);
     }
     return { status: done.length === prs.length && done.every((one) => one.outcome === "merged") ? "landed" as const : "stopped" as const,
       prs: done.map(result => z.json().parse(result)), ...(next === undefined ? {} : { handoff: next }) };

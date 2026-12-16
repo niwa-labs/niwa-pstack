@@ -5,6 +5,7 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { gitOut, gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { shell } from "./lib/measure.ts";
@@ -35,11 +36,11 @@ export default workflow(
       max: z.number().int().min(1).max(50).default(10),
     }),
     output: z.strictObject({ status: z.enum(["met", "not-met"]), worktree: z.string(), head: z.string(), rows: z.array(row), reason: z.string().optional() }),
-    uses: ["pstack.seat", "session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "niwa.records.read", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "git.worktree.cleanup", "niwa.records.read", "proc.run@{worktrees}/*"],
     emits: [Attempt],
     phases: [{ title: "Iterate", detail: "A change, then the predicate, until it holds" }],
   },
-  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs, complexity, risk, budget }, niwa) => withTask(niwa, "autonomous-run", { complexity, risk, budget }, async () => {
+  async ({ task, repo, base, predicate, max, wake: cadence, attemptTimeoutMs, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "autonomous-run", { complexity, risk, budget, cleanup }, async () => {
     niwa.phase("Iterate");
     const wt = await makeWorktree({ repo: repo.local, base, description: `Autonomous run: ${task}`.slice(0, 120) });
     const rows: Array<{ iteration: number; held: boolean; change: string; head: string }> = [];
@@ -49,10 +50,13 @@ export default workflow(
       await gitOut(`${key}-status`, wt.path, ["status", "--porcelain"]) === "";
     let last = await shell("check-0", wt.path, predicate);
     if (!await cleanAt("initial-check", head)) {
-      return { status: "not-met" as const, worktree: wt.path, head: await gitOut("recovery-head", wt.path, ["rev-parse", "HEAD"]),
+      const recoveryHead = await gitOut("recovery-head", wt.path, ["rev-parse", "HEAD"]);
+      await settleUnlandedWorktree(wt);
+      return { status: "not-met" as const, worktree: wt.path, head: recoveryHead,
         rows, reason: "The predicate changed the checkout. It was retained for recovery." };
     }
     if (last.exit === 0) {
+      await settleUnlandedWorktree(wt);
       return { status: "met" as const, worktree: wt.path, head, rows };
     }
     const filter = cadence?.pr === undefined ? undefined : { "pr.repo.host": repo.host, "pr.repo.path": repo.path, "pr.number": cadence.pr };
@@ -120,6 +124,7 @@ export default workflow(
     }
     if (last.exit !== 0) reason ??= last.exit === null ? "The predicate did not exit." : "Attempt budget exhausted.";
     if (reason !== undefined) head = await gitOut("recovery-head", wt.path, ["rev-parse", "HEAD"]);
+    await settleUnlandedWorktree(wt);
     return { status: reason === undefined ? "met" as const : "not-met" as const, worktree: wt.path, head, rows, ...(reason === undefined ? {} : { reason }) };
   }),
 );

@@ -4,10 +4,13 @@
 // lower one onto its new head and prepares a publication handoff with exact head and base preconditions.
 
 import { makeWorktree } from "@niwa-labs/flow-code";
+import type { Worktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 import type { output } from "zod";
 
 import { countersign, supervisedDelivery } from "./lib/autopilot.ts";
+import { isRefusal } from "./lib/catalog.ts";
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { prHeadPipeline } from "./lib/lane.ts";
@@ -65,6 +68,7 @@ export default workflow(
       "session.end",
       "request.ask",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "pstack.pr.bind",
       "pstack.pr.binding",
@@ -82,31 +86,36 @@ export default workflow(
       { title: "Restack", detail: "The pull requests above a lower one carried onto its new head" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, restack: moved, complexity, risk, budget }, niwa) => withTask(niwa, "autopilot-stack", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, plan: of, restack: moved, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "autopilot-stack", { complexity, risk, budget, cleanup }, async () => {
     if (moved !== undefined) {
       niwa.phase("Restack");
       const wt = await makeWorktree({ repo: repo.local, base, description: `restack above ${String(moved.lower)}` });
       const target = { host: repo.host, path: repo.path };
-      const prepared = await restack("restack", {
-        lower: { repo: target, number: moved.lower }, from: moved.from, cwd: wt.path, trunk: base,
-        upper: moved.upper.map(({ number }) => ({ repo: target, number })),
-      });
-      const prs = [];
-      for (const [index, one] of prepared.entries()) {
-        const { binding } = await niwa.call("pstack.pr.binding", { repo: target, number: one.pr.number, head: one.before }, { key: `receipt-${index}` }) as {
-          binding?: { author: output<typeof author>; worktree: { branch: string; repo: string } };
-        };
-        const expected = moved.upper[index]!.author;
-        if (!binding || binding.author.harness !== expected.harness || binding.author.id !== expected.id ||
-            binding.worktree.branch !== one.branch || binding.worktree.repo !== repo.local) {
-          throw new Error(`PR ${one.pr.number} has no matching authoring receipt for this branch and head`);
+      try {
+        const prepared = await restack("restack", {
+          lower: { repo: target, number: moved.lower }, from: moved.from, cwd: wt.path, trunk: base,
+          upper: moved.upper.map(({ number }) => ({ repo: target, number })),
+        });
+        const prs = [];
+        for (const [index, one] of prepared.entries()) {
+          const { binding } = await niwa.call("pstack.pr.binding", { repo: target, number: one.pr.number, head: one.before }, { key: `receipt-${index}` }) as {
+            binding?: { author: output<typeof author>; worktree: { branch: string; repo: string } };
+          };
+          const expected = moved.upper[index]!.author;
+          if (!binding || binding.author.harness !== expected.harness || binding.author.id !== expected.id ||
+              binding.worktree.branch !== one.branch || binding.worktree.repo !== repo.local) {
+            throw new Error(`PR ${one.pr.number} has no matching authoring receipt for this branch and head`);
+          }
         }
+        for (const { pr, before, branch, head, patchKept, expectBase, targetBase } of prepared) {
+          const localRef = await pinPreparedHead(`pin-${pr.number}`, wt, pr.number, head);
+          prs.push({ pr: pr.number, expectHead: before, branch, head, patchKept, expectBase, targetBase, localRef });
+        }
+        return { status: "prepared" as const, worktree: wt.path, prs, blocked: "Publication requires a branch lease and, when the base changes, a conditional forge retarget. No verified head has been published by this run." };
+      } catch (error) {
+        if (isRefusal(error)) await settleUnlandedWorktree(wt);
+        throw error;
       }
-      for (const { pr, before, branch, head, patchKept, expectBase, targetBase } of prepared) {
-        const localRef = await pinPreparedHead(`pin-${pr.number}`, wt, pr.number, head);
-        prs.push({ pr: pr.number, expectHead: before, branch, head, patchKept, expectBase, targetBase, localRef });
-      }
-      return { status: "prepared" as const, worktree: wt.path, prs, blocked: "Publication requires a branch lease and, when the base changes, a conditional forge retarget. No verified head has been published by this run." };
     }
 
     niwa.phase("Build");
@@ -127,6 +136,7 @@ export default workflow(
       if (node.after.filter((id) => open.has(id)).length > 1) throw new Error("A stacked PR can have only one open parent: " + node.id);
     }
     const rows: Array<output<typeof stackRow>> = [];
+    const created: Array<{ node: string; wt: Worktree }> = [];
     for (const node of nodes) {
       if ((await currentPlan(`dispatch-${node.id}-plan`, of)).rev !== plan.rev) {
         rows.push({ node: node.id, verified: false, blocked: "The stack plan changed before dispatch. Review the existing PRs against the current plan." });
@@ -154,6 +164,7 @@ export default workflow(
         continue;
       }
       const delivered = result.delivered;
+      created.push({ node: node.id, wt: delivered.built.wt });
       const gate = delivered.verified ? await countersign(`gate-${node.id}`, opts, delivered) : undefined;
       const verified = gate?.decision === "unchanged" || gate?.decision === "approved";
       if (verified) done.set(node.id, delivered);
@@ -180,6 +191,9 @@ export default workflow(
         row.blocked = handoffPlan.rev !== plan.rev ? "The stack plan changed before handoff."
           : "The PR or its parent no longer matches the verified stack at handoff.";
       }
+    }
+    for (const entry of created) {
+      await settleUnlandedWorktree(entry.wt);
     }
     return { status: rows.every((row) => row.verified) ? "verified" as const : "unverified" as const, nodes: rows };
   }),

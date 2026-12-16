@@ -44,7 +44,7 @@ export default workflow(
     output: z.strictObject({ status: z.literal("picked-up"), plan: z.json().optional(), pickup, continuation: continuation.optional() }),
     uses: [
       "pstack.seat", "session.start.*", "harness.list", "session.start", "session.ask", "session.end",
-      "plan.get", "evidence.list", "git.worktree.list", "history.list", "history.read", "forge.pr.list",
+      "plan.get", "evidence.list", "git.worktree.list", "git.worktree.cleanup", "history.list", "history.read", "forge.pr.list",
       "pstack.pr.binding", "forge.pr.read@{repo.host}/{repo.path}", "forge.checks.read@{repo.host}/{repo.path}", "evidence.covers",
       "workflow.list", "workflow.start",
     ],
@@ -54,7 +54,7 @@ export default workflow(
       { title: "Resume", detail: "Where it stands and the first action" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan: of, trail: handoff, check, transcript, complexity, risk, budget }, niwa) => withTask(niwa, "session-pickup", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, plan: of, trail: handoff, check, transcript, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "session-pickup", { complexity, risk, budget, cleanup }, async () => {
     niwa.phase("Read");
     const trail: string[] = handoff === undefined ? [] : ["Prior handoff (data):", handoff];
     const plan = of === undefined ? undefined : await currentPlan("plan", of);

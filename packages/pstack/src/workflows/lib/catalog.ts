@@ -2,14 +2,17 @@
  * pstack's built-ins as the host registered them: the id and the versions of each, read through the workflow module.
  */
 
-import { api, taskProfile } from "./script.ts";
+import { api, cleanupInput, taskProfile } from "./script.ts";
 
 /** How a run ended, as `workflow.run.finished` records it. */
 type Outcome = { status: "done"; result: unknown } | { status: "failed"; error: { message: string } } | { status: "cancelled" };
 
 /** Run the host-selected version of a built-in as a child. The journal read and cursor cover a child that already ended. */
 export async function runBuiltin(key: string, name: string, args: unknown): Promise<unknown> {
-  if (args && typeof args === "object") args = { ...args, ...taskProfile() };
+  if (args && typeof args === "object") {
+    const cleanup = cleanupInput();
+    args = { ...(cleanup === undefined ? {} : { cleanup }), ...args, ...taskProfile() };
+  }
   let builtin: { id: string; builtin?: { plugin: string; name: string } } | undefined;
   let cursor: string | undefined;
   for (let page = 1; ; page += 1) {

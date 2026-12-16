@@ -4,7 +4,9 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
+import { isRefusal } from "./lib/catalog.ts";
 import { changedSchema, frame } from "./lib/change.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./lib/cleanup.ts";
 import { deliverDecision } from "./lib/decision-delivery.ts";
 import { commandSchema, decisionProbe } from "./lib/decision-probe.ts";
 import { localArtifact } from "./lib/feature-artifacts.ts";
@@ -43,6 +45,7 @@ export default workflow(
       "pstack.author.options",
       "box.net@{repo.host}",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*",
@@ -58,7 +61,7 @@ export default workflow(
       { title: "Build", detail: "An owner lane carries it to a verified pull request" },
     ],
   },
-  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "authoring-a-skill", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "authoring-a-skill", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, schema: framed, ask: ["Name the skill, the decisions that shape its text, and how it is validated: frontmatter, referenced files, links."] });
@@ -73,22 +76,30 @@ export default workflow(
     niwa.phase("Build");
     const lane = { playbook: text, repo, base, worktrees, roles: seats, task };
     const baseline = await makeWorktree({ repo: repo.local, base, description: "Skill authoring baseline" });
+    const startAt = baseline.baseSha;
+    await settleWorktree(baseline, { landed: false });
     const artifact = await localArtifact("author-skill", {
-      ...lane, seat: seats.author, startAt: baseline.baseSha,
+      ...lane, seat: seats.author, startAt,
       directions: [
         JSON.stringify(got), JSON.stringify(authoring),
         "Create or edit the named skill. Keep only prose that changes a decision, use direct instructions, and link to the types, README or config that owns each structural rule. Link other skills by path. Avoid repeating their instructions.",
       ],
     });
-    const structure = await validateSkill(artifact.path, authoring.path, authoring.references);
-    const receipts = ["Skill structure: " + structure.output];
-    if (authoring.cases.kind === "subjective") receipts.push("Subjective guidance, cases skipped: " + authoring.cases.why);
-    else {
-      for (const [index, cmd] of authoring.cases.commands.entries()) {
-        const checked = await decisionProbe("skill-case-" + index, artifact.path, cmd);
-        if (checked.exit !== 0 || checked.truncated) throw new Error("Skill case did not pass: " + JSON.stringify(checked));
-        receipts.push("Case passed: " + JSON.stringify(checked));
+    let receipts: string[];
+    try {
+      const structure = await validateSkill(artifact.path, authoring.path, authoring.references);
+      receipts = ["Skill structure: " + structure.output];
+      if (authoring.cases.kind === "subjective") receipts.push("Subjective guidance, cases skipped: " + authoring.cases.why);
+      else {
+        for (const [index, cmd] of authoring.cases.commands.entries()) {
+          const checked = await decisionProbe("skill-case-" + index, artifact.path, cmd);
+          if (checked.exit !== 0 || checked.truncated) throw new Error("Skill case did not pass: " + JSON.stringify(checked));
+          receipts.push("Case passed: " + JSON.stringify(checked));
+        }
       }
+    } catch (error) {
+      if (isRefusal(error)) await settleUnlandedWorktree(artifact.wt);
+      throw error;
     }
     const done = await deliverDecision("change", { ...lane, receipts, verification: [`Recheck skill structure and applicable cases at ${authoring.path}.`] }, artifact);
     return { ...done, framed: got, authoring, receipts };

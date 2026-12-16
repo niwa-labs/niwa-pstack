@@ -2,6 +2,7 @@ import { isFatal } from "@niwa-labs/flow";
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { z as Z } from "zod";
 
+import { settleWorktree } from "./cleanup.ts";
 import { commandSchema, decisionProbe } from "./decision-probe.ts";
 import { gitOut } from "./git.ts";
 import { zod } from "./inputs.ts";
@@ -60,6 +61,7 @@ export async function interrogate(
         "Break the stated intent with runs against the provided exact commits. Use only your own scratch checkout. Switch to the named commit before testing a different candidate. Keep any repro scripts in scratch and return a command that can run in a fresh copy. Report the exact exit and output and what the intent requires. Empty findings are valid.",
         intent, JSON.stringify(checkouts),
       ]));
+      await settleWorktree(wt, { landed: false });
       return { findings: found.findings };
     } catch (error) {
       if (!(error instanceof Error) || isFatal(error) || error.name === "Cancelled" || error.name === "PauseSignal") throw error;
@@ -76,6 +78,7 @@ export async function interrogate(
       const actual = await decisionProbe(`replay-${index + 1}-${number + 1}`, wt.path, one.cmd);
       const clean = await gitOut(`replay-clean-${index + 1}-${number + 1}`, wt.path, ["status", "--porcelain", "--untracked-files=no"]);
       const head = await gitOut(`replay-head-${index + 1}-${number + 1}`, wt.path, ["rev-parse", "HEAD"]);
+      await settleWorktree(wt, { landed: false });
       const matches = (expected: typeof one.observed) => actual.exit === expected.exit && actual.output.trimEnd() === expected.output.trimEnd();
       if (wt.baseSha !== sha || head !== sha || clean !== "" || actual.truncated || !matches(one.observed) || matches(one.expected)) {
         dropped.push({ adversary: index + 1, title: one.title, reason: "Independent replay did not reproduce a clean, distinct failure at the exact commit." });

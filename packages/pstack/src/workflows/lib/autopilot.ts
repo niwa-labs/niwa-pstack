@@ -1,4 +1,5 @@
 import { recoverPublishedLane } from "./autopilot-recovery.ts";
+import { settleUnlandedWorktree } from "./cleanup.ts";
 import { gitOut } from "./git.ts";
 import { zod } from "./inputs.ts";
 import { deliver, prHeadPipeline } from "./lane.ts";
@@ -11,7 +12,7 @@ type Progress = Parameters<NonNullable<Delivery["progress"]>>[0];
 export async function supervisedDelivery(key: string, opts: Delivery) {
   let progress: Progress | undefined;
   const done = await api().scope(key, { onExit: "cancel", deadline: "8h", onDeadline: "skip" }, async scope => {
-    const owner = scope.start("owner", () => deliver(key, { ...opts, progress: value => { progress = value; } }));
+    const owner = scope.start("owner", () => deliver(key, { ...opts, deferCleanup: true, progress: value => { progress = value; } }));
     scope.start("audit", async () => {
       let previous: string | undefined;
       let unchanged = 0;
@@ -37,11 +38,13 @@ export async function supervisedDelivery(key: string, opts: Delivery) {
       const recovered = await api().moveOnAfter(`${key}-recover`, "2h", () => recoverPublishedLane(`${key}-recover`, opts, snapshot));
       if (recovered) return { delivered: recovered } as const;
     }
+    if (progress !== undefined) await settleUnlandedWorktree(progress.wt);
     const location = progress === undefined ? "" : ` Worktree: ${progress.wt.path}.${progress.pr ? ` PR: ${progress.pr.number}.` : ""}`;
     return { reason: `Owner timed out.${location}` } as const;
   }
   if (!done.ok) {
     if (done.error.name === "Cancelled") throw Object.assign(new Error(done.error.message), { name: "Cancelled" });
+    if (progress !== undefined) await settleUnlandedWorktree(progress.wt);
     const location = progress === undefined ? "" : ` Worktree: ${progress.wt.path}.${progress.pr ? ` PR: ${progress.pr.number}.` : ""}`;
     return { reason: `${done.error.message}${location}` } as const;
   }

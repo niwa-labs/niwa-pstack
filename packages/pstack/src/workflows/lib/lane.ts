@@ -15,6 +15,8 @@ import type { Pipeline } from "@niwa-labs/forge/records";
 
 import { VERDICTS } from "../../policy.ts";
 import type { VerdictName } from "../../policy.ts";
+import { isRefusal } from "./catalog.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";
 import { gitOut, gitRun } from "./git.ts";
 import { zod } from "./inputs.ts";
 import { api, authorOptions, forgeRepo, prSubject, seatOptions, stepTag } from "./script.ts";
@@ -49,29 +51,36 @@ const AUTHOR_CAN_DELEGATE = new Set(["bug-fix", "feature", "perf-issue", "refact
 /** Build a change: a worktree off `base`, an author boxed to it, and the commit the author made and published there. */
 type Progress = (stage: { stage: string; wt: Worktree; pr?: { number: number; head: string } }) => void;
 
-export async function build(key: string, opts: LaneOpts & { task: string; extra?: string[]; progress?: Progress }): Promise<Built> {
+export async function build(key: string, opts: LaneOpts & { task: string; extra?: string[]; progress?: Progress; deferCleanup?: boolean }): Promise<Built> {
   const z = zod();
   const wt = await makeWorktree({ repo: opts.repo.local, base: opts.base, description: `${opts.playbook.title}: ${opts.task}`.slice(0, 120) });
   opts.progress?.({ stage: "author", wt });
   const canDelegate = AUTHOR_CAN_DELEGATE.has(opts.playbook.name);
-  const author = await api().sessions.open({
-    ...await authorOptions(`${key}-author`, wt.path, { helpers: canDelegate }),
-    key: `${key}-author`,
-  });
-  const done = await author.ask(
-    brief(stepTag(opts.playbook.name, "build"), opts.playbook, opts.task, [
-      `Work in ${wt.path}, on the branch ${wt.branch}. Commit the change there and publish the branch to the forge.`,
-      "The workflow opens the PR, runs independent verification and decides whether it is ready. Do not open, merge or retarget it.",
-      "Answer the commit you published and one paragraph on what changed.",
-      ...(canDelegate ? [`If you use a helper, start it on ${author.address.harness}.`] : []),
-      ...(opts.extra ?? []),
-    ]),
-    { schema: z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), summary: z.string().min(1).max(4000) }), key: `${key}-build` },
-  );
-  await author.end({ key: `${key}-author-end` });
-  const head = await gitOut(`${key}-head`, wt.path, ["rev-parse", "HEAD"]);
-  if (head !== done.sha) throw new LaneRefused(`the author answered ${done.sha}, but its worktree is at ${head}`);
-  return { wt, author: author.address, sha: head, summary: done.summary };
+  try {
+    const author = await api().sessions.open({
+      ...await authorOptions(`${key}-author`, wt.path, { helpers: canDelegate }),
+      key: `${key}-author`,
+    });
+    const done = await author.ask(
+      brief(stepTag(opts.playbook.name, "build"), opts.playbook, opts.task, [
+        `Work in ${wt.path}, on the branch ${wt.branch}. Commit the change there and publish the branch to the forge.`,
+        "The workflow opens the PR, runs independent verification and decides whether it is ready. Do not open, merge or retarget it.",
+        "Answer the commit you published and one paragraph on what changed.",
+        ...(canDelegate ? [`If you use a helper, start it on ${author.address.harness}.`] : []),
+        ...(opts.extra ?? []),
+      ]),
+      { schema: z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), summary: z.string().min(1).max(4000) }), key: `${key}-build` },
+    );
+    await author.end({ key: `${key}-author-end` });
+    const head = await gitOut(`${key}-head`, wt.path, ["rev-parse", "HEAD"]);
+    if (head !== done.sha) throw new LaneRefused(`the author answered ${done.sha}, but its worktree is at ${head}`);
+    return { wt, author: author.address, sha: head, summary: done.summary };
+  } catch (error) {
+    if (!opts.deferCleanup && isRefusal(error)) {
+      await settleUnlandedWorktree(wt);
+    }
+    throw error;
+  }
 }
 
 /** Open the pull request of a built change, only for the commit the author made. */
@@ -257,25 +266,37 @@ export interface Delivered {
 }
 
 /** Carry one change from a worktree to a verified pull request. */
-export async function deliver(key: string, opts: LaneOpts & { task: string; title: string; extra?: string[]; verification?: string[]; liveActions?: readonly string[]; draft?: boolean; progress?: Progress }): Promise<Delivered> {
+export async function deliver(key: string, opts: LaneOpts & { task: string; title: string; extra?: string[]; verification?: string[]; liveActions?: readonly string[]; draft?: boolean; progress?: Progress; deferCleanup?: boolean }): Promise<Delivered> {
   const built = await build(`${key}-build`, opts);
   return deliverBuilt(key, opts, built);
 }
 
 /** Open and verify a change whose author has already finished. */
-export async function deliverBuilt(key: string, opts: LaneOpts & { task: string; title: string; verification?: string[]; liveActions?: readonly string[]; knownLiveFailure?: string; prEvidence?: string; draft?: boolean; progress?: Progress }, built: Built): Promise<Delivered> {
-  opts.progress?.({ stage: "open PR", wt: built.wt });
-  const pr = await openPr(`${key}-pr`, {
-    repo: opts.repo,
-    base: opts.base,
-    built,
-    title: opts.title,
-    description: ["## Why", opts.task, "## What changed", built.summary, ...(opts.prEvidence === undefined ? [] : ["## Verification", opts.prEvidence])].join("\n\n"),
-    ...(opts.draft === undefined ? {} : { draft: opts.draft }),
-  });
-  opts.progress?.({ stage: "independent verification", wt: built.wt, pr });
-  const verdicts = await verify(`${key}-verify`, { ...opts, extra: opts.verification ?? [], subject: pr.subject, sha: pr.head, cwd: built.wt.path, author: built.author });
-  opts.progress?.({ stage: "CI", wt: built.wt, pr });
-  const ci = await headCi(`${key}-ci`, { repo: opts.repo, number: pr.number, subject: pr.subject, sha: pr.head });
-  return { built, pr, verdicts, ci, verified: verdicts.every((one) => one.covered) && ci.outcome === "green" };
+export async function deliverBuilt(key: string, opts: LaneOpts & { task: string; title: string; verification?: string[]; liveActions?: readonly string[]; knownLiveFailure?: string; prEvidence?: string; draft?: boolean; progress?: Progress; deferCleanup?: boolean }, built: Built): Promise<Delivered> {
+  try {
+    opts.progress?.({ stage: "open PR", wt: built.wt });
+    const pr = await openPr(`${key}-pr`, {
+      repo: opts.repo,
+      base: opts.base,
+      built,
+      title: opts.title,
+      description: ["## Why", opts.task, "## What changed", built.summary, ...(opts.prEvidence === undefined ? [] : ["## Verification", opts.prEvidence])].join("\n\n"),
+      ...(opts.draft === undefined ? {} : { draft: opts.draft }),
+    });
+    opts.progress?.({ stage: "independent verification", wt: built.wt, pr });
+    const verdicts = await verify(`${key}-verify`, { ...opts, extra: opts.verification ?? [], subject: pr.subject, sha: pr.head, cwd: built.wt.path, author: built.author });
+    opts.progress?.({ stage: "CI", wt: built.wt, pr });
+    const ci = await headCi(`${key}-ci`, { repo: opts.repo, number: pr.number, subject: pr.subject, sha: pr.head });
+    const verified = verdicts.every((one) => one.covered) && ci.outcome === "green";
+    if (!opts.deferCleanup) {
+      if (verified) await settleWorktree(built.wt, { landed: true, expectedHead: pr.head });
+      else await settleUnlandedWorktree(built.wt);
+    }
+    return { built, pr, verdicts, ci, verified };
+  } catch (error) {
+    if (!opts.deferCleanup && isRefusal(error)) {
+      await settleUnlandedWorktree(built.wt);
+    }
+    throw error;
+  }
 }

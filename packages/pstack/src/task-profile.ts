@@ -2,6 +2,7 @@
 export const COMPLEXITY = ["trivial", "standard", "hard"] as const;
 export const RISK = ["low", "medium", "high"] as const;
 export const BUDGET = ["small", "medium", "large"] as const;
+export const CLEANUP_POLICIES = ["on-land", "always", "keep"] as const;
 
 export interface PstackTaskProfile {
   complexity?: typeof COMPLEXITY[number];

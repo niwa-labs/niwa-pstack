@@ -37,7 +37,9 @@ export {
   bennyTrackerLinkPr,
 } from "./ports.ts";
 export type { PortOffer } from "./ports.ts";
+export { CLEANUP_POLICIES } from "./task-profile.ts";
 export type { PstackTaskProfile } from "./task-profile.ts";
+export type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
 export { pstackSeat } from "./routing.ts";
 export type { PstackRouteContext, PstackProfiles } from "./routing.ts";
 export { pstackPlugin } from "./plugin.ts";

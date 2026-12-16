@@ -43,7 +43,7 @@ export default workflow(
     uses: ["pstack.seat", "session.start.*", "proc.run@{repo.local}", "forge.pr.read@{repo.host}/{repo.path}", "forge.comment.read@{repo.host}/{repo.path}"],
     phases: [{ title: "Trace", detail: "The lead traces the code and answers with its sources" }],
   },
-  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "investigation", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "investigation", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     niwa.phase("Trace");
     const found = await niwa.ask({
@@ -120,7 +120,7 @@ export default workflow(
     return {
       status: "answered" as const, answer: final,
       ...(history === undefined ? {} : { record }),
-      ...(final.handoff === undefined ? {} : { next: { playbook: final.handoff, args: { ...taskProfile(), task: changeTask ?? final.summary, repo, worktrees, base } } }),
+      ...(final.handoff === undefined ? {} : { next: { playbook: final.handoff, args: { ...taskProfile(), ...(cleanup === undefined ? {} : { cleanup }), task: changeTask ?? final.summary, repo, worktrees, base } } }),
     };
   }),
 );

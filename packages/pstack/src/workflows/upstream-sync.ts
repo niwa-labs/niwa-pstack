@@ -15,7 +15,8 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { taskFields } from "./lib/inputs.ts";
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
+import { cleanupField, taskFields } from "./lib/inputs.ts";
 import { authorOptions, roles, stepTag, withTask } from "./lib/script.ts";
 
 declare const workflow: ScriptApi["workflow"];
@@ -48,6 +49,7 @@ export default workflow(
     description: "Carry the upstream map to a new snapshot of upstream",
     input: z.strictObject({
       ...taskFields(),
+      ...cleanupField(),
       repo: z.strictObject({ local: z.string().min(1).describe("The real path of the local clone of the pstack repository") }),
       worktrees: z.string().min(1).describe("The real path of the folder niwa keeps its worktrees in, <home>/worktrees"),
       base: z.string().min(1).default("main"),
@@ -77,6 +79,7 @@ export default workflow(
       "session.ask",
       "session.end",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "pstack.upstream.refresh",
       "pstack.upstream.measure",
       "pstack.upstream.record",
@@ -193,6 +196,8 @@ export default workflow(
       stateCursor = part.nextCursor;
       if (stateCursor === undefined) break;
     }
-    return { status, upstream: taken, worktree: wt.path, branch: wt.branch, head: stateHead ?? await headOf("state-head"), summary, rounds: log, decisions, changed };
+    const finalHead = stateHead ?? await headOf("state-head");
+    await settleUnlandedWorktree(wt);
+    return { status, upstream: taken, worktree: wt.path, branch: wt.branch, head: finalHead, summary, rounds: log, decisions, changed };
   }),
 );

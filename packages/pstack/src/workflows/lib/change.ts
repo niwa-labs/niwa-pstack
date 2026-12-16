@@ -72,7 +72,7 @@ export function changedSchema() {
 }
 
 /** Carry one change through an owner lane to a verified pull request. */
-export async function change(key: string, opts: LaneOpts & { task: string; title: string; extra?: string[]; verification?: string[]; liveActions?: readonly string[]; draft?: boolean }): Promise<Changed> {
+export async function change(key: string, opts: LaneOpts & { task: string; title: string; extra?: string[]; verification?: string[]; liveActions?: readonly string[]; draft?: boolean; deferCleanup?: boolean }): Promise<Changed> {
   return changeResult(await deliver(key, opts));
 }
 

@@ -4,7 +4,9 @@ import type { Worktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
+import { isRefusal } from "./lib/catalog.ts";
 import { changeResult, changedSchema, frame, titleOf } from "./lib/change.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./lib/cleanup.ts";
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { deliverBuilt } from "./lib/lane.ts";
@@ -91,14 +93,14 @@ export default workflow(
     output: z.discriminatedUnion("status", [verified, z.strictObject({ status: z.literal("blocked"), why: detail, evidence: captureSchema.optional() })]),
     uses: [
       "pstack.seat", "session.start.*", "session.ask", "session.end", "pstack.author.options", "box.net@{repo.host}",
-      "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*", "pstack.pr.bind",
+      "git.worktree.create", "git.worktree.get", "git.worktree.cleanup", "proc.run@{worktrees}/*", "pstack.pr.bind",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*", "forge.pr.read@{repo.host}/{repo.path}",
       "forge.pipeline.read@{repo.host}/{repo.path}", "forge.checks.read@{repo.host}/{repo.path}",
       "evidence.attest", "evidence.covers", "evidence.list",
     ],
     phases: [{ title: "Frame" }, { title: "Baseline" }, { title: "Primitives" }, { title: "Components" }],
   },
-  async ({ task, repo, worktrees, base, complexity, risk, budget }, niwa) => withTask(niwa, "visual-parity", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "visual-parity", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, schema: comparison, ask: [
@@ -123,6 +125,7 @@ export default workflow(
     const originalHead = await exactCheckout(original, "visual-original");
     const captured = await compare("original", original, got.command, all.flatMap((one) => one.states));
     await exactCheckout(original, "visual-original-after", originalHead);
+    await settleWorktree(original, { landed: false });
     if (captured.states.length !== all.flatMap((one) => one.states).length || captured.states.some((one) => one.reference === null || one.count === null)) {
       return blocked("The untouched harness did not produce readable baseline and surface captures", captured);
     }
@@ -143,63 +146,78 @@ export default workflow(
       const report = (status: Result["status"], reason?: string): Result => ({ id: part.id, status, runs, ...(reason ? { reason } : {}) });
       if (initial.states.every((one) => one.count === 0) && parent === originalHead) return { report: report("matched") };
       const wt = await makeWorktree({ repo: repo.local, base: parent, description: `Visual component ${part.id}` });
-      const author = await localAuthor(`visual-${part.id}`, wt);
-      let last = parent;
-      let summary = "";
-      let nextDirection = "";
+      let handedToDelivery = false;
+      const stop = async (status: Result["status"], reason?: string, clean = false): Promise<{ report: Result }> => {
+        handedToDelivery = true;
+        if (clean) await settleWorktree(wt, { landed: false });
+        else await settleUnlandedWorktree(wt);
+        return { report: report(status, reason) };
+      };
       try {
-        if (parent !== originalHead) {
-          const current = await compare(`${part.id}-incoming`, wt, got.command, part.states);
-          await exactCheckout(wt, `${part.id}-incoming-head`, parent);
-          runs.push(current);
-          if (current.states.length !== initial.states.length || current.states.some((one, index) => one.reference !== initial.states[index]?.reference || one.count === null)) {
-            return { report: report("blocked", "The shared migration altered the frozen reference or capture") };
+        const author = await localAuthor(`visual-${part.id}`, wt);
+        let last = parent;
+        let summary = "";
+        let nextDirection = "";
+        try {
+          if (parent !== originalHead) {
+            const current = await compare(`${part.id}-incoming`, wt, got.command, part.states);
+            await exactCheckout(wt, `${part.id}-incoming-head`, parent);
+            runs.push(current);
+            if (current.states.length !== initial.states.length || current.states.some((one, index) => one.reference !== initial.states[index]?.reference || one.count === null)) {
+              return await stop("blocked", "The shared migration altered the frozen reference or capture");
+            }
+            if (current.states.every((one) => one.count === 0)) return await stop("matched", undefined, true);
           }
-          if (current.states.every((one) => one.count === 0)) return { report: report("matched") };
+          for (let round = 1; ; round += 1) {
+            const answer = await author.ask(brief(stepTag("visual-parity", "component"), text, task, [
+              `Component ${part.id}, scope ${part.paths.join(", ")}. Preserve harness, source structure and baseline. Commit the minimal pixel correction.`,
+              JSON.stringify(runs.at(-1)?.states.map(({ name, count }) => ({ name, count }))),
+              nextDirection,
+            ]), { key: `pixels-${round}`, schema: z.strictObject({ summary: detail }) });
+            summary = answer.summary;
+            const key = `${part.id}-${round}`;
+            const head = await exactCheckout(wt, `${key}-head`);
+            const lineage = await gitOut(`${key}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", head]);
+            const edited = await gitOut(`${key}-scope`, wt.path, ["diff", "--no-renames", "--name-only", "-z", parent, head]);
+            if (lineage !== `${head} ${last}` || !edited || edited.split("\0").filter(Boolean).some((path) => !part.paths.includes(path))) {
+              return await stop("blocked", "The component changed a protected/out-of-scope file or rewrote its verified lineage");
+            }
+            last = head;
+            const next = await compare(key, wt, got.command, part.states);
+            await exactCheckout(wt, `${key}-diff-head`, head);
+            runs.push(next);
+            if (next.states.length !== initial.states.length || next.states.some((one, index) => one.reference !== initial.states[index]?.reference || one.count === null)) {
+              return await stop("blocked", "Capture was inconclusive or the frozen reference changed");
+            }
+            if (next.states.every((one) => one.count === 0)) break;
+            const previous = runs.at(-2);
+            const unchanged = next.states.every((one, index) => one.actual === previous?.states[index]?.actual);
+            if (unchanged || round === got.rounds) {
+              const decision = await frame(text, { task, repo, roles: seats, schema: retry, key: `${key}-retry`, ask: [
+                `Own the next visual decision for ${part.id}. The latest capture still differs from the frozen baseline. Name a remaining scoped correction or block with its specific reason.`,
+                JSON.stringify(next.states.map(({ name, count, actual, reference }) => ({ name, count, actual, reference }))),
+              ] });
+              if (decision.kind === "blocked") return await stop("unverified", decision.why);
+              nextDirection = decision.next;
+            }
+          }
+        } finally {
+          await author.end({ key: `visual-${part.id}-end` });
         }
-        for (let round = 1; ; round += 1) {
-          const answer = await author.ask(brief(stepTag("visual-parity", "component"), text, task, [
-            `Component ${part.id}, scope ${part.paths.join(", ")}. Preserve harness, source structure and baseline. Commit the minimal pixel correction.`,
-            JSON.stringify(runs.at(-1)?.states.map(({ name, count }) => ({ name, count }))),
-            nextDirection,
-          ]), { key: `pixels-${round}`, schema: z.strictObject({ summary: detail }) });
-          summary = answer.summary;
-          const key = `${part.id}-${round}`;
-          const head = await exactCheckout(wt, `${key}-head`);
-          const lineage = await gitOut(`${key}-parent`, wt.path, ["rev-list", "--parents", "-n", "1", head]);
-          const edited = await gitOut(`${key}-scope`, wt.path, ["diff", "--no-renames", "--name-only", "-z", parent, head]);
-          if (lineage !== `${head} ${last}` || !edited || edited.split("\0").filter(Boolean).some((path) => !part.paths.includes(path))) {
-            return { report: report("blocked", "The component changed a protected/out-of-scope file or rewrote its verified lineage") };
-          }
-          last = head;
-          const next = await compare(key, wt, got.command, part.states);
-          await exactCheckout(wt, `${key}-diff-head`, head);
-          runs.push(next);
-          if (next.states.length !== initial.states.length || next.states.some((one, index) => one.reference !== initial.states[index]?.reference || one.count === null)) {
-            return { report: report("blocked", "Capture was inconclusive or the frozen reference changed") };
-          }
-          if (next.states.every((one) => one.count === 0)) break;
-          const previous = runs.at(-2);
-          const unchanged = next.states.every((one, index) => one.actual === previous?.states[index]?.actual);
-          if (unchanged || round === got.rounds) {
-            const decision = await frame(text, { task, repo, roles: seats, schema: retry, key: `${key}-retry`, ask: [
-              `Own the next visual decision for ${part.id}. The latest capture still differs from the frozen baseline. Name a remaining scoped correction or block with its specific reason.`,
-              JSON.stringify(next.states.map(({ name, count, actual, reference }) => ({ name, count, actual, reference }))),
-            ] });
-            if (decision.kind === "blocked") return { report: report("unverified", decision.why) };
-            nextDirection = decision.next;
-          }
+        await publishVerified(`${part.id}-publish`, wt, last);
+        const proof = `${got.surface}, ${got.baseline}: zero pixels across ${part.states.map((one) => one.name).join(", ")}. ${artifactName(runs.at(-1)!.run)}.`;
+        handedToDelivery = true;
+        const done = await deliverBuilt(part.id, {
+          playbook: text, repo, base: branch, worktrees, roles: seats, task, title: titleOf(`${part.id}: ${task}`), prEvidence: proof,
+          verification: [proof, `Independently replay ${got.command} and compare the decoded pixels for ${JSON.stringify(part.states)}`],
+        }, { wt, author: author.address, sha: last, summary });
+        return { report: { ...report(done.verified ? "verified" : "unverified"), delivery: changeResult(done) }, head: last, branch: wt.branch };
+      } catch (error) {
+        if (!handedToDelivery && isRefusal(error)) {
+          await settleUnlandedWorktree(wt);
         }
-      } finally {
-        await author.end({ key: `visual-${part.id}-end` });
+        throw error;
       }
-      await publishVerified(`${part.id}-publish`, wt, last);
-      const proof = `${got.surface}, ${got.baseline}: zero pixels across ${part.states.map((one) => one.name).join(", ")}. ${artifactName(runs.at(-1)!.run)}.`;
-      const done = await deliverBuilt(part.id, {
-        playbook: text, repo, base: branch, worktrees, roles: seats, task, title: titleOf(`${part.id}: ${task}`), prEvidence: proof,
-        verification: [proof, `Independently replay ${got.command} and compare the decoded pixels for ${JSON.stringify(part.states)}`],
-      }, { wt, author: author.address, sha: last, summary });
-      return { report: { ...report(done.verified ? "verified" : "unverified"), delivery: changeResult(done) }, head: last, branch: wt.branch };
     };
 
     const results: Result[] = [];

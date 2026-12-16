@@ -7,7 +7,9 @@ import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
 import { independent } from "../../independence.ts";
+import { isRefusal } from "./catalog.ts";
 import { changedSchema, frame, titleOf } from "./change.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";
 import { deliverDecision } from "./decision-delivery.ts";
 import { commandSchema, decisionProbe } from "./decision-probe.ts";
 import { ancestor, commitId, localArtifact } from "./feature-artifacts.ts";
@@ -144,10 +146,16 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
           directions: [prerequisite.assignment, "Complete only this blocking substrate before fan-out.", JSON.stringify(chosen)],
         });
         const pinned = shared?.sha ?? common.baseSha;
-        for (const [index, cmd] of initial.partition.gates.entries()) {
-          const result = await decisionProbe(`partition-gate-${index}`, shared?.path ?? common.path, cmd);
-          if (result.exit !== 0) throw new Error(`Partition gate ${index + 1} failed: ${result.output}`);
+        try {
+          for (const [index, cmd] of initial.partition.gates.entries()) {
+            const result = await decisionProbe(`partition-gate-${index}`, shared?.path ?? common.path, cmd);
+            if (result.exit !== 0) throw new Error(`Partition gate ${index + 1} failed: ${result.output}`);
+          }
+        } catch (error) {
+          if (isRefusal(error)) await settleWorktree(common, { landed: false });
+          throw error;
         }
+        await settleWorktree(common, { landed: false });
         startAt = pinned;
         artifacts = Object.values(await api().parallel(Object.fromEntries(initial.partition.lanes.map(({ assignment, files }, index) => {
           const key = `slice-${index + 1}`;
@@ -171,6 +179,7 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
         independent(seat, seats.lead));
       const common = await makeWorktree({ repo: repo.local, base, description: "Feature arena pinned base" });
       if (!commitId.test(common.baseSha)) throw new Error("Arena has no pinned Git base");
+      await settleWorktree(common, { landed: false });
       const directions = [
         "Develop an implementation independently. Consider distinct structures, pick one grounded in the source, and explain the path you took and the alternatives you rejected.",
         "Produce the complete artifact for the task in your worktree: " + (initial.arena?.artifact ?? "the implementation"),
@@ -287,7 +296,11 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
     ],
     verification: ["Verify these success criteria on the matching surface: " + chosen.checks.join("; ")],
   };
-  startAt ??= (await makeWorktree({ repo: repo.local, base, description: "Feature implementation baseline" })).baseSha;
+  if (startAt === undefined) {
+    const baseline = await makeWorktree({ repo: repo.local, base, description: "Feature implementation baseline" });
+    startAt = baseline.baseSha;
+    await settleWorktree(baseline, { landed: false });
+  }
   const verifier = [seats.verifier, seats.reviewer, seats.judge].find((seat) =>
     seat !== undefined && independent(seat, seats.author) && (!candidateSeat || independent(seat, candidateSeat)) &&
     (taskProfile().risk !== "high" || (!!seat.vendor && (!candidateSeat || !!candidateSeat.vendor))));
@@ -314,6 +327,7 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
         for (const [index, cmd] of probes.entries()) results.push(await decisionProbe("probe-" + index, wt.path, cmd));
         const head = await gitOut("synthesis-pin", wt.path, ["rev-parse", "HEAD"]);
         const tracked = await gitOut("synthesis-status", wt.path, ["status", "--porcelain", "--untracked-files=no"]);
+        await settleWorktree(wt, { landed: false });
         const review = adversaries === undefined ? undefined : await interrogate(lane, task, { synthesis: integrated }, adversaries);
         const receipt = JSON.stringify({ sha: integrated.sha, path: wt.path, head, tracked, results, review });
         if (head === integrated.sha && tracked === "" &&
@@ -337,12 +351,24 @@ async function runRound({ task, repo, worktrees, base }: Z.output<typeof input>,
       });
       receipts.push(outcome.receipt);
       if (outcome.kind === "pass") break;
-      if (outcome.kind === "blocked") throw new Error(outcome.why);
-      if (outcome.kind === "replan") return { kind: "replan" as const, why: outcome.why + "\n" + outcome.receipt };
+      if (outcome.kind === "blocked") {
+        await settleUnlandedWorktree(integrated.wt);
+        throw new Error(outcome.why);
+      }
+      if (outcome.kind === "replan") {
+        await settleUnlandedWorktree(integrated.wt);
+        return { kind: "replan" as const, why: outcome.why + "\n" + outcome.receipt };
+      }
+      await settleUnlandedWorktree(integrated.wt);
       integrated = outcome.artifact;
     }
   }
   const value = await deliverDecision("change", { ...opts, roles: { ...seats, verifier }, receipts }, integrated);
+  if (arenaBuilds !== undefined) {
+    for (const candidateArtifact of Object.values(arenaBuilds)) {
+      await settleUnlandedWorktree(candidateArtifact.wt);
+    }
+  }
   return { kind: "done" as const, value: { ...value, framed: { ...got, ...(receipts.length === 0 ? {} : { verification: receipts }) } } };
 }
 

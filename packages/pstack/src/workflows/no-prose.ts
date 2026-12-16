@@ -5,8 +5,11 @@
 import { vendorOf } from "@niwa-labs/flow";
 import type { ScriptApi } from "@niwa-labs/script";
 
-import { change, changedSchema, titleOf } from "./lib/change.ts";
+import { isRefusal } from "./lib/catalog.ts";
+import { changeResult, changedSchema, titleOf } from "./lib/change.ts";
+import { settleUnlandedWorktree, settleWorktree } from "./lib/cleanup.ts";
 import { noProseFieldsSchema, playbookInput } from "./lib/inputs.ts";
+import { deliver } from "./lib/lane.ts";
 import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import evalText from "./texts/eval.json";
@@ -87,6 +90,7 @@ export default workflow(
       "session.ask",
       "session.end",
       "git.worktree.create",
+      "git.worktree.cleanup",
       "proc.run@{worktrees}/*",
       "forge.pr.ensure@{repo.host}/{repo.path}/pr/*",
       "forge.pr.read@{repo.host}/{repo.path}",
@@ -103,7 +107,7 @@ export default workflow(
       { title: "Report", detail: "Summarize byte delta, checks added, and prune decisions" },
     ],
   },
-  async ({ task, repo, worktrees, base, scope, mode = "audit", pruneRule, complexity, risk, budget }, niwa) => withTask(niwa, "no-prose", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, scope, mode = "audit", pruneRule, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "no-prose", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     const scopeNote = scope && scope.length > 0
       ? `Scope is restricted to these repository paths: ${scope.join(", ")}.`
@@ -136,7 +140,8 @@ export default workflow(
     }
 
     niwa.phase("Enforce");
-    const delivery = await change("enforce", {
+    const willAblate = mode === "ablate" && !inventory.earlyStop && inventory.survivingProseCount > 0;
+    const delivered = await deliver("enforce", {
       playbook: text,
       repo,
       base,
@@ -144,6 +149,7 @@ export default workflow(
       roles: seats,
       task,
       title: titleOf(`chore(docs): ${task}`),
+      deferCleanup: willAblate,
       extra: [
         scopeNote,
         "Carry out Step 2 (Enforce first and delete dead prose):",
@@ -157,8 +163,9 @@ export default workflow(
         "Verify every new type, lint, or test check fails on a real violation and passes on the fixed tree, and confirm no duplicate prose remains beside newly encoded checks.",
       ],
     });
+    const delivery = changeResult(delivered);
 
-    if (mode !== "ablate" || inventory.earlyStop || inventory.survivingProseCount === 0) {
+    if (!willAblate) {
       niwa.phase("Report");
       return {
         status: "enforced" as const,
@@ -179,17 +186,27 @@ export default workflow(
       (seat) => seat !== undefined && vendorOf(seat) !== authorVendor,
     ) ?? seats.reviewer;
     const rule = pruneRule ?? "Drop the larger text set unless its median beats the smaller set by at least 2 points with zero probe regressions.";
-    const ablation = await niwa.ask(
-      { ...seatOptions(judgeSeat), mode: "ask", cwd: delivery.worktree, schema: ablationSchema, key: "ablate" },
-      brief(stepTag("no-prose", "ablate"), text, task, [
-        "Execute Steps 3 and 4 (Blinded 3-arm ablation eval on surviving prose) using the Eval blinding and grading hygiene below.",
-        `Pre-registered prune rule: ${rule}`,
-        "Compare Condition A (full current instructions and skills), Condition B (domain-only instructions), and Condition C (minimal root instructions only, zero skills, zero extra docs) across at least 3 replicates per condition on clean isolated commits.",
-        "Audit transcripts for actual file opens vs system-prompt presence and flag any cross-condition leaks. Grade blinded diffs only, counterbalance pairwise order, report medians/spreads/probe pass rates/bytes, delete every doc/rule/skill that misses the prune rule, and encode recurring failures as tests/types/lints.",
-        `Eval blinding & grading rules:\n${evalText.text.trim()}`,
-        `Inventory after Step 2: ${JSON.stringify({ inventory, pr: delivery.pr, head: delivery.head })}`,
-      ]),
-    );
+    let ablation: import("zod").z.output<typeof ablationSchema>;
+    try {
+      ablation = await niwa.ask(
+        { ...seatOptions(judgeSeat), mode: "ask", cwd: delivery.worktree, schema: ablationSchema, key: "ablate" },
+        brief(stepTag("no-prose", "ablate"), text, task, [
+          "Execute Steps 3 and 4 (Blinded 3-arm ablation eval on surviving prose) using the Eval blinding and grading hygiene below.",
+          `Pre-registered prune rule: ${rule}`,
+          "Compare Condition A (full current instructions and skills), Condition B (domain-only instructions), and Condition C (minimal root instructions only, zero skills, zero extra docs) across at least 3 replicates per condition on clean isolated commits.",
+          "Audit transcripts for actual file opens vs system-prompt presence and flag any cross-condition leaks. Grade blinded diffs only, counterbalance pairwise order, report medians/spreads/probe pass rates/bytes, delete every doc/rule/skill that misses the prune rule, and encode recurring failures as tests/types/lints.",
+          `Eval blinding & grading rules:\n${evalText.text.trim()}`,
+          `Inventory after Step 2: ${JSON.stringify({ inventory, pr: delivery.pr, head: delivery.head })}`,
+        ]),
+      );
+    } catch (error) {
+      if (isRefusal(error)) {
+        await settleUnlandedWorktree(delivered.built.wt);
+      }
+      throw error;
+    }
+    if (delivered.verified) await settleWorktree(delivered.built.wt, { landed: true, expectedHead: delivered.pr.head });
+    else await settleUnlandedWorktree(delivered.built.wt);
 
     niwa.phase("Report");
     return {

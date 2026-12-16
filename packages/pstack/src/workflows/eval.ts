@@ -4,10 +4,11 @@ import { bestOf, blindSet } from "@niwa-labs/flow-eval";
 import type { ScriptApi } from "@niwa-labs/script";
 import type { z as Z } from "zod";
 
+import { settleWorktree } from "./lib/cleanup.ts";
 import { commandSchema } from "./lib/decision-probe.ts";
 import { evalControlsSchema, evalId, playbookInput } from "./lib/inputs.ts";
 import { capture } from "./lib/parity-proof.ts";
-import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
+import { cleanupPolicy, roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import { brief } from "./lib/texts.ts";
 import text from "./texts/eval.json";
 
@@ -206,7 +207,7 @@ export default workflow(
       cells: z.array(cell),
       grades: z.array(grade),
     }),
-    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.remove", "history.read", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.remove", "git.worktree.cleanup", "history.read", "proc.run@{worktrees}/*"],
     phases: [
       { title: "Frame", detail: "Preregister checks, rubric, and organic tasks" },
       { title: "Run", detail: "Execute blinded trials and deterministic checks" },
@@ -214,8 +215,9 @@ export default workflow(
       { title: "Synthesize", detail: "Audit transcripts, verbosity, and recommend" },
     ],
   },
-  async ({ task, repo, worktrees, base, variants, control, trials = 1, pairwiseSwap = false, promoteThreshold, includeBlindedPairs = false, complexity, risk, budget }, niwa) => withTask(niwa, "eval", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, variants, control, trials = 1, pairwiseSwap = false, promoteThreshold, includeBlindedPairs = false, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "eval", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
+    const policy = await cleanupPolicy();
     const names = Object.keys(variants).sort();
     if (control !== undefined && !names.includes(control)) {
       throw new Error(`Control arm "${control}" must be one of the configured variants`);
@@ -269,7 +271,7 @@ export default workflow(
     for (const ref of new Set(Object.values(settings).map((variant) => variant.ref ?? base))) {
       const source = await makeWorktree({ repo: repo.local, base: ref, description: "Product workspace source" });
       refs.set(ref, source.baseSha);
-      await removeWorktree(source);
+      if (policy !== "keep") await removeWorktree(source);
     }
     // Create candidate worktrees serially so concurrent `git worktree add` processes never race on `.git/worktrees/*/commondir`.
     const workspaces = new Map<string, Awaited<ReturnType<typeof makeWorktree>>>();
@@ -555,8 +557,15 @@ export default workflow(
       ...(blindedPairs === undefined ? {} : { blindedPairs }),
     };
 
+    const cleanupWorkspaces = async () => {
+      for (const wt of workspaces.values()) {
+        await settleWorktree(wt, { policy, landed: false });
+      }
+    };
+
     const allScored = names.every((name) => frame.cases.every((one) => table[name]![one.id] !== null));
     if (!allScored || (!deterministicOnly && !grades.length)) {
+      await cleanupWorkspaces();
       return {
         ...baseReport,
         recommend: null,
@@ -625,6 +634,7 @@ export default workflow(
           : "reject" as const
     );
 
+    await cleanupWorkspaces();
     return {
       ...baseReport,
       recommend,

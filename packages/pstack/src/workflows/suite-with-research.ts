@@ -25,6 +25,7 @@ export default workflow(
       "git.worktree.get",
       "git.worktree.list",
       "git.worktree.remove",
+      "git.worktree.cleanup",
       "history.list",
       "history.read",
       "forge.pr.list",

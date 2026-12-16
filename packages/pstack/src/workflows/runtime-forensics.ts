@@ -2,6 +2,7 @@ import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
 import { frame } from "./lib/change.ts";
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { forensicsSchema } from "./lib/forensics.ts";
 import { playbookInput } from "./lib/inputs.ts";
 import { capture, captureFreshFile, evidenceSchema, exactCheckout } from "./lib/parity-proof.ts";
@@ -40,10 +41,10 @@ export default workflow(
     description: "Find the cause of a symptom from the program running",
     input: playbookInput(),
     output: forensicsSchema().extend({ checkpoint: z.string(), evidence: runtimeEvidence, handoff: z.strictObject({ playbook: route, task: z.string() }).nullable() }),
-    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.get", "proc.run@{worktrees}/*"],
+    uses: ["pstack.seat", "session.start.*", "session.ask", "session.end", "git.worktree.create", "git.worktree.get", "git.worktree.cleanup", "proc.run@{worktrees}/*"],
     phases: [{ title: "Frame" }, { title: "Observe" }, { title: "Attribute" }],
   },
-  async ({ task, repo, base, complexity, risk, budget }, niwa) => withTask(niwa, "runtime-forensics", { complexity, risk, budget }, async () => {
+  async ({ task, repo, base, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "runtime-forensics", { complexity, risk, budget, cleanup }, async () => {
     const seats = await roles();
     niwa.phase("Frame");
     const got = await frame(text, { task, repo, roles: seats, key: "capture-plan", schema: plan, ask: [
@@ -66,9 +67,12 @@ export default workflow(
     const signal = await captureFreshFile("runtime-signal", wt.path, got.signal, got.path);
     const trace = signal.complete && signal.exit === 0 ? await reduceTrace("runtime-reduce", wt.path, got.path) : null;
     await exactCheckout(wt, "runtime-captured", head);
-    if (!trace?.reduced?.count) return open("The matching driver did not write a fresh, readable runtime capture", {
-      target: got.target, surface: got.surface, driver: got.driver, head, worktree: wt.path, signal, trace,
-    });
+    if (!trace?.reduced?.count) {
+      await settleUnlandedWorktree(wt);
+      return open("The matching driver did not write a fresh, readable runtime capture", {
+        target: got.target, surface: got.surface, driver: got.driver, head, worktree: wt.path, signal, trace,
+      });
+    }
     const probe = await capture("runtime-probe", wt.path, [
       "sh", "-c", [
         'trap \'rc=$?; trap - EXIT; set +e; sh -c "$4"; cleared=$?; printf "\\nCLEANUP=%s\\n" "$cleared"; [ "$cleared" -eq 0 ] || exit "$cleared"; exit "$rc"\' EXIT',
@@ -84,7 +88,10 @@ export default workflow(
     const proved = trace?.reduced && trace.reduced.count > 0 && probe.complete && probe.exit === 0 && probe.tail.trimEnd().endsWith("CLEANUP=0") &&
       first?.includes(got.expected) && repeated?.includes(got.expected) && control?.includes(got.controlExpected) && !control.includes(got.expected);
     const evidence = { target: got.target, surface: got.surface, driver: got.driver, head, worktree: wt.path, signal, trace, probe };
-    if (!proved) return open("The capture, repeated mechanism, contrasting observation or teardown was inconclusive", evidence);
+    if (!proved) {
+      await settleUnlandedWorktree(wt);
+      return open("The capture, repeated mechanism, contrasting observation or teardown was inconclusive", evidence);
+    }
 
     niwa.phase("Attribute");
     const found = await frame(text, { task, repo, roles: seats, key: "investigate", schema: diagnosis, ask: [
@@ -100,6 +107,7 @@ export default workflow(
       (location.artifact === null || location.artifact.size <= new TextEncoder().encode(location.tail).length) &&
       location.tail.split("\n").length >= (source?.line ?? Infinity);
     const cause = sourceExists && confirmed.length === 1 && found.cause === confirmed[0]?.claim ? found.cause : null;
+    await settleUnlandedWorktree(wt);
     return {
       status: cause ? "found" as const : "open" as const, cause,
       hypotheses: cause ? found.hypotheses : found.hypotheses.map((one) => ({ ...one, status: one.status === "confirmed" ? "open" as const : one.status })),

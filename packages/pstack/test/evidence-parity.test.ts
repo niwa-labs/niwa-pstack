@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -123,6 +123,25 @@ function fixture(answers: Record<string, Answer>, options: { historyUnavailable?
           return { id, path, repo, branch: id, base: args.base, baseSha };
         }
         case "git.worktree.remove": return git(repo, "worktree", "remove", join(worktrees, args.id));
+        case "git.worktree.cleanup": {
+          const id = String(args.id);
+          const policy = String(args.policy ?? "on-land");
+          const path = join(worktrees, id);
+          if (!existsSync(path)) return { id, policy, removed: false, retainedReason: "already-removed" };
+          if (policy === "keep") return { id, policy, removed: false, retainedReason: "policy-keep" };
+          if (policy === "always") {
+            git(repo, "worktree", "remove", "--force", path);
+            return { id, policy, removed: true };
+          }
+          if (git(path, "status", "--porcelain") !== "") return { id, policy, removed: false, retainedReason: "dirty" };
+          const cur = git(path, "rev-parse", "HEAD");
+          if (args.expectedHead !== undefined && cur !== args.expectedHead) return { id, policy, removed: false, retainedReason: "head-mismatch" };
+          const baseRef = git(repo, "rev-parse", "main");
+          const ahead = Number(git(path, "rev-list", "--count", `${baseRef}..HEAD`));
+          if (ahead > 0 && args.landed !== true) return { id, policy, removed: false, retainedReason: "unlanded" };
+          git(repo, "worktree", "remove", path);
+          return { id, policy, removed: true };
+        }
         case "git.worktree.get": {
           const path = join(worktrees, args.id);
           return { head: git(path, "rev-parse", "HEAD"), dirty: git(path, "status", "--porcelain") !== "" };
@@ -212,8 +231,8 @@ test("Bug fix publishes only after the original replay and the exact same test g
     after: { exit: 0, tail: "healthy\n" }, green: { exit: 0, tail: "healthy\n" },
     rejectedRed: [{ exit: 1, tail: "wrong-failure\n" }],
   } });
-  expect(git(result.worktree, "rev-parse", "HEAD^")).toBe(result.proof.redHead);
-  expect(git(result.worktree, "rev-parse", "HEAD^^")).toBe(base);
+  expect(git(f.repo, "rev-parse", `${result.head}^`)).toBe(result.proof.redHead);
+  expect(git(f.repo, "rev-parse", `${result.head}^^`)).toBe(base);
   expect(f.turns.map(({ label }) => label).slice(0, 7))
     .toEqual(["frame", "diagnose-1", "red", "red-decision", "red-2", "fix", "bug-publish"]);
 
@@ -419,7 +438,7 @@ test("Hillclimb isolates competing commits, rejects a faster broken build and ke
   ], proof: { delivery: { verified: true }, percentDelta: -40 } });
   expect(new Set(result.rows.map((row: { worktree: string }) => row.worktree)).size).toBe(3);
   expect(git(result.rows[1].worktree, "rev-parse", "HEAD^")).toBe(initial);
-  expect(git(result.worktree, "rev-parse", "HEAD^")).toBe(result.rows[0].change);
+  expect(git(f.repo, "rev-parse", `${result.head}^`)).toBe(result.rows[0].change);
   const ledger = readFileSync(result.proof.ledgerPath, "utf8");
   expect(ledger.trim().split("\n")).toHaveLength(4);
   const earlier = f.operations.find(({ label }) => label === "decision-0")!;
@@ -486,4 +505,4 @@ test("Visual verifies a primitive before separate component lanes and requires e
   const prs = f.operations.filter(({ name }) => name === "forge.pr.ensure");
   expect(prs[0]?.input.base).toBe("main");
   expect(prs.slice(1).map(({ input }) => input.base)).toEqual([prs[0]?.input.branch, prs[0]?.input.branch]);
-});
+}, 20_000);

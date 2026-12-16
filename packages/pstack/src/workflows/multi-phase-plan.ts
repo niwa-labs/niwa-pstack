@@ -50,14 +50,14 @@ export default workflow(
     uses: [
       "pstack.seat", "session.start.*", "plan.set", "request.ask", "evidence.attest",
       "workflow.list", "workflow.start", "session.ask", "session.end", "pstack.author.options",
-      "git.worktree.create", "proc.run@{worktrees}/*",
+      "git.worktree.create", "git.worktree.cleanup", "proc.run@{worktrees}/*",
     ],
     phases: [
       { title: "Plan", detail: "The lead writes the pull requests in landing order" },
       { title: "Go", detail: "The owner can review interactions and give go on this revision" },
     ],
   },
-  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions, complexity, risk, budget }, niwa) => withTask(niwa, "multi-phase-plan", { complexity, risk, budget }, async () => {
+  async ({ task, repo, worktrees, base, plan, ask, reviewInteractions, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "multi-phase-plan", { complexity, risk, budget, cleanup }, async () => {
     niwa.phase("Plan");
     const context: string[] = [];
     for (let attempt = 1; ; attempt++) {

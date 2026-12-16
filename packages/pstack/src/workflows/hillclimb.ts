@@ -6,6 +6,7 @@
 import { makeWorktree } from "@niwa-labs/flow-code";
 import type { ScriptApi } from "@niwa-labs/script";
 
+import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { gitOut } from "./lib/git.ts";
 import { climbProofSchema, climbWakeSchema, runMeasuredClimb, waitForClimb } from "./lib/hillclimb-loop.ts";
 import { workloadSchema } from "./lib/parity-benchmark.ts";
@@ -43,7 +44,7 @@ export default workflow(
       publish: z.boolean().optional().describe("Publish accepted calibrated fixes. Set false for a local-only climb"),
     }),
     output: z.strictObject({ status: z.enum(["reached", "stopped"]), baseline: z.number().nullable(), final: z.number().nullable(), worktree: z.string(), head: z.string(), rows: z.array(row.extend({ change: z.string().optional(), tests: z.string().optional(), note: z.string().optional(), worktree: z.string().optional() })), proof: climbProofSchema().optional() }),
-    uses: ["session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "proc.run@{worktrees}/*", "proc.run@{worktrees}", "git.worktree.get", "pstack.seat",
+    uses: ["session.start.*", "harness.list", "session.start", "pstack.author.options", "session.ask", "session.end", "git.worktree.create", "git.worktree.cleanup", "proc.run@{worktrees}/*", "proc.run@{worktrees}", "git.worktree.get", "pstack.seat",
       "box.net@{repo.host}", "pstack.pr.bind", "forge.pr.ensure@{repo.host}/{repo.path}/pr/*",
       "forge.pr.read@{repo.host}/{repo.path}", "forge.pipeline.read@{repo.host}/{repo.path}", "forge.checks.read@{repo.host}/{repo.path}",
       "evidence.attest", "evidence.covers", "evidence.list", "niwa.records.read"],
@@ -52,7 +53,7 @@ export default workflow(
       { title: "Climb", detail: "One change, one measurement, keep or revert" },
     ],
   },
-  async ({ task, repo, base, worktrees, metric, direction, target, min, max, gate, noise, workload, publish, wake, complexity, risk, budget }, niwa) => withTask(niwa, "hillclimb", { complexity, risk, budget }, async () => {
+  async ({ task, repo, base, worktrees, metric, direction, target, min, max, gate, noise, workload, publish, wake, complexity, risk, budget, cleanup }, niwa) => withTask(niwa, "hillclimb", { complexity, risk, budget, cleanup }, async () => {
     if (min > max) throw new Error("Minimum attempts exceeds maximum attempts");
     niwa.phase("Baseline");
     const wt = await makeWorktree({ repo: repo.local, base, description: `Hillclimb: ${task}`.slice(0, 120) });
@@ -89,6 +90,7 @@ export default workflow(
     }
     await author.end({ key: "author-end" });
     const head = await gitOut("head", wt.path, ["rev-parse", "HEAD"]);
+    await settleUnlandedWorktree(wt);
     return { status: reached() ? ("reached" as const) : ("stopped" as const), baseline, final: best, worktree: wt.path, head, rows };
   }),
 );
