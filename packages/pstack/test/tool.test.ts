@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { differingTexts, openMap, recordMap, summaryOf, writeAssembled } from "@niwa-labs/upstream-map";
+import { differingTexts, openMap, recordMap, summaryOf, writeAssembled } from "@niwa-labs/niwa/upstream-map";
 import { refreshUpstream, upstreamMapConfig } from "../src/upstream.ts";
 import { commitFiles, git } from "./mapping-support.ts";
 import { UPSTREAM_FILES_V1, packageRepo, upstreamCheckout } from "./package-layout.ts";

@@ -6,7 +6,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 
-import { CatchableError } from "@niwa-labs/core";
+import { CatchableError } from "@niwa-labs/niwa/core";
 
 import type { Roles } from "./roles.ts";
 

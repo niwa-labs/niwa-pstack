@@ -2,8 +2,8 @@
 
 import { expect, test } from "bun:test";
 
-import { coverage } from "@niwa-labs/evidence";
-import type { Attestation } from "@niwa-labs/evidence";
+import { coverage } from "@niwa-labs/niwa-evidence";
+import type { Attestation } from "@niwa-labs/niwa-evidence";
 
 import { decide, goCovers, goDigest, goSubject, mayGiveGo, mergeRequirements } from "../src/policy.ts";
 import type { Listed } from "../src/policy.ts";

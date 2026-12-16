@@ -1,6 +1,6 @@
 # pstack
 
-`@niwa-labs/pstack` brings the pstack delivery playbooks and companion skills from
+`@niwa-labs/niwa-pstack` brings the pstack delivery playbooks and companion skills from
 [cursor/plugins](https://github.com/cursor/plugins/tree/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack)
 to [Niwa](https://github.com/niwa-labs/niwa) as 25 built-in workflows.
 An entry workflow routes requests to the appropriate playbook, from vocabulary
@@ -24,7 +24,7 @@ Benny is an optional agent that triages incoming reports, reproduces
 confirmed bugs and can open a draft pull request. Enable him with plugins
 that implement your issue tracker, report channel and product-control ports.
 
-Version 0.5.0 is the current release. The [changelog](CHANGELOG.md) lists every
+Version 0.6.0 is the current release. The [changelog](CHANGELOG.md) lists every
 version from the first.
 
 ## Add pstack to a source host
@@ -57,24 +57,26 @@ can verify both the source and target commits atomically when merging. On
 GitLab, the merge API checks only the source commit, so the workflow leaves
 verified requests open.
 
-## Develop from source
-
-The workspace links dependencies from sibling checkouts. Clone the repositories
-into the local names below and install them in order.
+## Install from npm
 
 ```sh
-git clone https://github.com/niwa-labs/niwa.git niwa
-git clone https://github.com/niwa-labs/niwa-plugins.git plugins
-git clone https://github.com/niwa-labs/niwa-pstack.git pstack
-(cd niwa && bun install)
-(cd plugins && bun install)
-cd pstack
-bun install
+bun add @niwa-labs/niwa @niwa-labs/niwa-pstack
 ```
 
-From pstack, run the workspace checks and the upstream map check.
+Import `addressingOf` and `pstack` from `@niwa-labs/niwa-pstack` in your
+`host.ts`. See the [package guide](packages/pstack/README.md) for the full
+TypeScript composition, optional extensions and each playbook.
+
+## Develop from source
+
+Clone the repository and install dependencies with Bun. To develop against
+sibling `../niwa` and `../plugins` checkouts before publishing, run
+`bun run dev:link` (and `bun run dev:unlink` before committing).
 
 ```sh
+git clone https://github.com/niwa-labs/niwa-pstack.git pstack
+cd pstack
+bun install
 bun run typecheck
 bun run check:boundaries
 bun test
@@ -86,10 +88,9 @@ and maps original passages to their corresponding prompts and workflow code.
 The map check tracks changes to those passages and compares the prompt files
 against what the map assembles.
 
-## Registry installation
+## Releases
 
-Once the packages are available in your registry, run
-`bun add @niwa-labs/pstack` in your Niwa composition project.
+Tagging `v<version>` on `main` triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which validates boundaries, types, tests, secret scanning, clean-room installation, publishes `@niwa-labs/niwa-pstack` via GitHub Actions OIDC trusted publishing, and creates the GitHub Release from `CHANGELOG.md`.
 
 ## License
 

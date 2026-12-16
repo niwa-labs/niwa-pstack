@@ -1,6 +1,6 @@
-import { map } from "@niwa-labs/flow";
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
+import { map } from "@niwa-labs/niwa/flow";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
 
 import { frame, titleOf } from "./change.ts";
 import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";

@@ -8,7 +8,7 @@ import {
   target,
   useNavigation,
   type ScreenComponentProps,
-} from "@niwa-labs/ui";
+} from "@niwa-labs/niwa/ui";
 import {
   Alert,
   Badge,
@@ -19,7 +19,7 @@ import {
   FileRef,
   IdChip,
   Spinner,
-} from "@niwa-labs/ui-kit";
+} from "@niwa-labs/niwa/ui-kit";
 
 import { errorMessage, loadPrProvenance, type PrBindingData } from "./data.ts";
 

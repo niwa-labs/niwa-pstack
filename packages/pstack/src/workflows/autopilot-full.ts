@@ -1,7 +1,7 @@
 // Autopilot-full: independent nodes build in parallel off trunk. Landing follows plan order and requires a current go.
 
-import type { Worktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { output } from "zod";
 
 import { countersign, supervisedDelivery } from "./lib/autopilot.ts";

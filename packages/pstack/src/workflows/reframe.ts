@@ -3,7 +3,7 @@
 // that tell them apart, pick the likeliest, rank 8-12 expert terms with checked citations, borrow from 2-3 neighboring
 // fields, note blind spots, and rewrite the description with the new vocabulary.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { playbookInput, reframeFieldsSchema } from "./lib/inputs.ts";
 import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";

@@ -1,4 +1,4 @@
-import { makeWorktree } from "@niwa-labs/flow-code";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
 
 import { gitOut, gitRun } from "./git.ts";
 import { zod } from "./inputs.ts";

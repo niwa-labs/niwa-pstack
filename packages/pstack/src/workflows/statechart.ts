@@ -1,7 +1,7 @@
 // Statechart: check a TLA+ model with TLC or compile a Lean 4 proof into plain-English Mermaid charts (stateDiagram-v2
 // for TLA+, lemma dependency flowchart and proof tree for Lean 4), audit findings, and soundness checks.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { playbookInput, statechartFieldsSchema } from "./lib/inputs.ts";
 import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";

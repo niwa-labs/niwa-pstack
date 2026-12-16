@@ -1,10 +1,10 @@
 // Fake providers of Benny's three ports, in memory: they offer each port the way an owner's plugin would, implement
 // every action of its contract, and write down what they were asked, so the tests can say what Benny did.
 
-import { action } from "@niwa-labs/core";
-import type { ActionRef } from "@niwa-labs/core";
-import { plugin } from "@niwa-labs/plugin";
-import type { Plugin } from "@niwa-labs/plugin";
+import { action } from "@niwa-labs/niwa/core";
+import type { ActionRef } from "@niwa-labs/niwa/core";
+import { plugin } from "@niwa-labs/niwa/plugin";
+import type { Plugin } from "@niwa-labs/niwa/plugin";
 
 import {
   BENNY_CHANNEL,

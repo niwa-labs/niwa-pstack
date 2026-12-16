@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 
-import { secret } from "@niwa-labs/forge";
+import { secret } from "@niwa-labs/niwa-forge";
 
 import { pstack } from "../src/composition.ts";
 import { ROLES } from "./support.ts";

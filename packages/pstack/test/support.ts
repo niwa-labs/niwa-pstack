@@ -9,19 +9,19 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { action, actionRef, grant, principalOf } from "@niwa-labs/core";
-import type { Caller } from "@niwa-labs/core";
-import { evidence } from "@niwa-labs/evidence";
-import { forge, secret } from "@niwa-labs/forge";
-import { plan } from "@niwa-labs/plan";
-import { AGENT, BUILTIN_WORKFLOW } from "@niwa-labs/plugin";
-import type { AgentOffer, BuiltinWorkflow, CallerBinding, Plugin } from "@niwa-labs/plugin";
-import { harnessList, sessionAsk, sessionEnd, sessionHandoff, sessionStart } from "@niwa-labs/sessions/records";
-import { connect, connectAsOwner, createNiwa, eventually, git, historyRead, plugin, requests, timers, workflow } from "@niwa-labs/testing";
-import type { Host } from "@niwa-labs/testing";
+import { action, actionRef, grant, principalOf } from "@niwa-labs/niwa/core";
+import type { Caller } from "@niwa-labs/niwa/core";
+import { evidence } from "@niwa-labs/niwa-evidence";
+import { forge, secret } from "@niwa-labs/niwa-forge";
+import { plan } from "@niwa-labs/niwa-plan";
+import { AGENT, BUILTIN_WORKFLOW } from "@niwa-labs/niwa/plugin";
+import type { AgentOffer, BuiltinWorkflow, CallerBinding, Plugin } from "@niwa-labs/niwa/plugin";
+import { harnessList, sessionAsk, sessionEnd, sessionHandoff, sessionStart } from "@niwa-labs/niwa/sessions/records";
+import { connect, connectAsOwner, createNiwa, eventually, git, historyRead, plugin, requests, timers, workflow } from "@niwa-labs/niwa/testing";
+import type { Host } from "@niwa-labs/niwa/testing";
 
-import { FakeGitLab, sha } from "../node_modules/@niwa-labs/forge/test/fake-gitlab.ts";
-import type { FakeProject } from "../node_modules/@niwa-labs/forge/test/fake-gitlab.ts";
+import { FakeGitLab, sha } from "./fake-gitlab.ts";
+import type { FakeProject } from "./fake-gitlab.ts";
 import { addressingOf } from "../src/binding.ts";
 import type { Binding } from "../src/binding.ts";
 import type { PstackExtension } from "../src/extensions.ts";

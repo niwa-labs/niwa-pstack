@@ -3,8 +3,8 @@
  * Uses only `NiwaClient` and standard Web APIs (zero Node or server imports).
  */
 
-import type { NiwaClient, ViewerSummary } from "@niwa-labs/ui";
-import type { WorkState } from "@niwa-labs/ui-kit";
+import type { NiwaClient, ViewerSummary } from "@niwa-labs/niwa/ui";
+import type { WorkState } from "@niwa-labs/niwa/ui-kit";
 
 export type Dict = Record<string, any>;
 

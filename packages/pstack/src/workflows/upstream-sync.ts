@@ -12,8 +12,8 @@
 // not run in a worktree there. The boxed author therefore only edits files: it answers which entries are settled, and
 // the workflow records them and commits.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { cleanupField, taskFields } from "./lib/inputs.ts";

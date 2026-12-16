@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 
-import { carry, diffText } from "@niwa-labs/upstream-map";
+import { carry, diffText } from "@niwa-labs/niwa/upstream-map";
 
 const OLD = "# Title\n\nFirst paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n";
 

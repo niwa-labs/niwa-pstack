@@ -2,7 +2,7 @@
 // in commits what is uncommitted as one `wip:` commit on its branch, takes nothing irreversible, and writes the resume
 // note; the run answers the note and the commit. It runs only when asked: "keep going" is not a pause.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";

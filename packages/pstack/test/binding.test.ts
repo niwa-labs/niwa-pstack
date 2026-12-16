@@ -3,10 +3,10 @@
 
 import { expect, test } from "bun:test";
 
-import { principalOf } from "@niwa-labs/core";
-import type { Caller } from "@niwa-labs/core";
-import { plugin } from "@niwa-labs/plugin";
-import type { CallerBinding } from "@niwa-labs/plugin";
+import { principalOf } from "@niwa-labs/niwa/core";
+import type { Caller } from "@niwa-labs/niwa/core";
+import { plugin } from "@niwa-labs/niwa/plugin";
+import type { CallerBinding } from "@niwa-labs/niwa/plugin";
 
 import { addressingOf } from "../src/binding.ts";
 

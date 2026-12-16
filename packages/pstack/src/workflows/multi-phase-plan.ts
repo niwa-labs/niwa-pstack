@@ -2,7 +2,7 @@
 // a revision of a plan in niwa; the owner's go is then asked for that revision and attested node by node. The plan is
 // the deliverable: nothing is implemented. A change too small to plan is said to be so, and nothing is written.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { runBuiltin } from "./lib/catalog.ts";
 import { askGo } from "./lib/go.ts";

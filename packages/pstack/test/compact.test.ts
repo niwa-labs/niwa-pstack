@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ValidationError } from "@niwa-labs/core";
-import type { Action, ActionContext } from "@niwa-labs/core";
-import { plan } from "@niwa-labs/plan";
-import type { ScriptClient } from "@niwa-labs/script";
-import { createNiwa, plugin, tempDir } from "@niwa-labs/testing";
+import { ValidationError } from "@niwa-labs/niwa/core";
+import type { Action, ActionContext } from "@niwa-labs/niwa/core";
+import { plan } from "@niwa-labs/niwa-plan";
+import type { ScriptClient } from "@niwa-labs/niwa/script";
+import { createNiwa, plugin, tempDir } from "@niwa-labs/niwa/testing";
 
 import { codeResearch, pstackPlugin } from "../src/index.ts";
 import { researchSettings } from "../src/extensions.ts";

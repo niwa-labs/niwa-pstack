@@ -12,8 +12,8 @@ import type {
   StoredRecord,
   StreamId,
   Timestamp,
-} from "@niwa-labs/core";
-import { plugin } from "@niwa-labs/plugin";
+} from "@niwa-labs/niwa/core";
+import { plugin } from "@niwa-labs/niwa/plugin";
 import {
   GLANCE_SLICE,
   ItemSchema,
@@ -29,9 +29,9 @@ import {
   type SliceSpec,
   type Source,
   type UiModule,
-} from "@niwa-labs/surface/contract";
-import { surfaces } from "@niwa-labs/surface";
-import { createNiwa, tempDir } from "@niwa-labs/testing";
+} from "@niwa-labs/niwa/surface/contract";
+import { surfaces } from "@niwa-labs/niwa/surface";
+import { createNiwa, tempDir } from "@niwa-labs/niwa/testing";
 
 import { pstackPlugin } from "../src/plugin.ts";
 import {
@@ -504,7 +504,7 @@ describe("pstack surface", () => {
       await host.close();
     }
 
-    // Verify integration with the real `@niwa-labs/surface` engine (catalog & resolve)
+    // Verify integration with the real `@niwa-labs/niwa/surface` engine (catalog & resolve)
     const engineHome = await tempDir("pstack-surface-engine");
     const engineHost = createNiwa({ home: engineHome });
     engineHost.use(pstackPlugin({ roles: ROLES }));
@@ -539,7 +539,7 @@ describe("pstack surface", () => {
       format: "esm",
       target: "browser",
       jsx: { runtime: "automatic" },
-      external: ["react", "react-dom", "react/jsx-runtime", "@niwa-labs/ui", "@niwa-labs/ui-kit", "@niwa-labs/surface/contract"],
+      external: ["react", "react-dom", "react/jsx-runtime", "@niwa-labs/niwa/ui", "@niwa-labs/niwa/ui-kit", "@niwa-labs/niwa/surface/contract"],
     });
     expect(built.success).toBe(true);
     expect(built.logs.filter((l) => l.level === "error")).toEqual([]);

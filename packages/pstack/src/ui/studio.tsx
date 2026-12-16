@@ -1,6 +1,6 @@
 /**
  * Main Pstack Studio screen (`pstack.studio`).
- * Migrates `examples/pstack-studio/` into a trusted `@niwa-labs/ui` screen.
+ * Migrates `examples/pstack-studio/` into a trusted `@niwa-labs/niwa/ui` screen.
  */
 
 import { useCallback, useEffect, useState, type ReactElement } from "react";
@@ -10,7 +10,7 @@ import {
   useLive,
   useNavigation,
   type ScreenComponentProps,
-} from "@niwa-labs/ui";
+} from "@niwa-labs/niwa/ui";
 import {
   Alert,
   Badge,
@@ -28,7 +28,7 @@ import {
   TabsList,
   TabsTrigger,
   formatAgo,
-} from "@niwa-labs/ui-kit";
+} from "@niwa-labs/niwa/ui-kit";
 
 import { BennyTriageTab } from "./benny-tab.tsx";
 import { RunComposer } from "./composer.tsx";

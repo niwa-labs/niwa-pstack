@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tempDir } from "@niwa-labs/testing";
+import { tempDir } from "@niwa-labs/niwa/testing";
 
 import { restack, trunkAffects } from "../src/workflows/lib/trunk.ts";
 import { commitFile, gitIn } from "./support.ts";

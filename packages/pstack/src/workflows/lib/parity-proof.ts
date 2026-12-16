@@ -1,5 +1,5 @@
-import { stateOf } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
+import { stateOf } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
 
 import { zod } from "./inputs.ts";
 import { api, authorOptions } from "./script.ts";

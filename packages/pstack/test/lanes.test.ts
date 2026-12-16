@@ -4,9 +4,9 @@
 
 import { afterEach, expect, test } from "bun:test";
 
-import { DeniedError, grant, principalOf } from "@niwa-labs/core";
-import { sessionStart } from "@niwa-labs/sessions/records";
-import { connect } from "@niwa-labs/testing";
+import { DeniedError, grant, principalOf } from "@niwa-labs/niwa/core";
+import { sessionStart } from "@niwa-labs/niwa/sessions/records";
+import { connect } from "@niwa-labs/niwa/testing";
 
 import { UNGATED, gatedOf, scriptOf } from "../src/catalog.ts";
 import { goDigest, goSubject } from "../src/policy.ts";

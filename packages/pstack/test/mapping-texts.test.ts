@@ -5,10 +5,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tempDir } from "@niwa-labs/testing";
+import { tempDir } from "@niwa-labs/niwa/testing";
 
-import { analyze, assemble, jsonOf, parseMapping, verifyTextsIn, writeTexts } from "@niwa-labs/upstream-map";
-import type { Entry } from "@niwa-labs/upstream-map";
+import { analyze, assemble, jsonOf, parseMapping, verifyTextsIn, writeTexts } from "@niwa-labs/niwa/upstream-map";
+import type { Entry } from "@niwa-labs/niwa/upstream-map";
 import { OURS_FILES, UPSTREAM_FILES, World, mapping } from "./mapping-support.ts";
 
 const BUG_FIX = "poteto-mode/playbooks/bug-fix.md";

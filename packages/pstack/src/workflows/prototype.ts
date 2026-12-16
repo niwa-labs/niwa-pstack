@@ -2,9 +2,9 @@
 // an author boxed to a scratch worktree of its own builds each variant and observes the thing being decided, and the
 // lead recommends one. Nothing is opened for review: the variants stay in their worktrees for the owner to look at.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { runBuiltin } from "./lib/catalog.ts";

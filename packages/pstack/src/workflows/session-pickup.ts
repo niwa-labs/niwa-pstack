@@ -1,6 +1,6 @@
 // Session pickup: discover the project trail and refresh head-scoped receipts. The lead proposes a resume point.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { currentPlan, goFound } from "./lib/go.ts";
 import { discoverPickup, readPickupTrail } from "./lib/pickup.ts";

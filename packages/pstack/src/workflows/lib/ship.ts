@@ -6,7 +6,7 @@
  * is it merged, at the head the policy was checked on, and read back.
  */
 
-import { durationMs, land } from "@niwa-labs/forge/flow";
+import { durationMs, land } from "@niwa-labs/niwa-forge/flow";
 
 import { decide, mergeRequirements } from "../../policy.ts";
 import type { Found } from "../../policy.ts";

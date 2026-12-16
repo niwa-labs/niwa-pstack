@@ -6,8 +6,8 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
-import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/script";
+import type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi, ScriptClient, ScriptSession, SessionOptions } from "@niwa-labs/niwa/script";
 
 import { taskFieldsOf, type PstackTaskProfile as TaskProfile } from "../../task-profile.ts";
 

@@ -1,4 +1,4 @@
-import { makeWorktree } from "@niwa-labs/flow-code";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
 
 import { settleUnlandedWorktree, settleWorktree } from "./cleanup.ts";
 import { commandSchema, decisionProbe } from "./decision-probe.ts";

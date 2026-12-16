@@ -1,6 +1,6 @@
-import { action, actionRef, ArtifactRefSchema, decodeCursor, encodeCursor, ValidationError } from "@niwa-labs/core";
-import { withBlocks } from "@niwa-labs/harness/options";
-import type { PluginApi } from "@niwa-labs/plugin";
+import { action, actionRef, ArtifactRefSchema, decodeCursor, encodeCursor, ValidationError } from "@niwa-labs/niwa/core";
+import { withBlocks } from "@niwa-labs/niwa/harness/options";
+import type { PluginApi } from "@niwa-labs/niwa/plugin";
 import { z } from "zod";
 
 import type { researchSettings } from "./extensions.ts";

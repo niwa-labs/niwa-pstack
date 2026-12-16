@@ -1,6 +1,6 @@
-/** UI module entry for `@niwa-labs/pstack`. */
+/** UI module entry for `@niwa-labs/niwa-pstack`. */
 
-import type { UiModuleBundle } from "@niwa-labs/ui";
+import type { UiModuleBundle } from "@niwa-labs/niwa/ui";
 
 import { PstackPrSectionScreen } from "./pr-section.tsx";
 import { PstackStudioScreen } from "./studio.tsx";

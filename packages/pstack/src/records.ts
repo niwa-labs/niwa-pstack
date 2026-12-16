@@ -2,7 +2,7 @@
  * The action references of pstack: what its scripts call on its plugin.
  */
 
-import { actionRef, record } from "@niwa-labs/core";
+import { actionRef, record } from "@niwa-labs/niwa/core";
 import { z } from "zod";
 
 import { Roles } from "./roles.ts";

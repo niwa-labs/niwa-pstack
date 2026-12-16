@@ -3,7 +3,7 @@
 // the cause the evidence shows and opens a draft pull request, verified by sessions that did not write it. Benny never
 // merges or deploys.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { change, changedSchema, titleOf } from "./lib/change.ts";
 import { brief } from "./lib/texts.ts";

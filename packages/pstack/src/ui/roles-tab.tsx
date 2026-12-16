@@ -3,7 +3,7 @@
  */
 
 import type { ReactElement } from "react";
-import { Badge, Card, EmptyState } from "@niwa-labs/ui-kit";
+import { Badge, Card, EmptyState } from "@niwa-labs/niwa/ui-kit";
 
 import type { StudioRoleSeat, StudioRoles } from "./data.ts";
 

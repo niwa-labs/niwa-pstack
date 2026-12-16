@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir } from "@niwa-labs/testing";
+import { tempDir } from "@niwa-labs/niwa/testing";
 import { commitFile, gitIn } from "./support.ts";
 import ts from "typescript";
 import { z } from "zod";
-import { declarationField, literalOf } from "@niwa-labs/script";
+import { declarationField, literalOf } from "@niwa-labs/niwa/script";
 
 const globals = globalThis as Record<string, unknown>;
 const names = ["z", "workflow", "phase", "call", "ask", "session", "sessions", "parallel", "now", "record", "emit", "read", "race", "scope", "stream", "wait", "sleep", "random", "log"];

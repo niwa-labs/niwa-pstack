@@ -1,4 +1,4 @@
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { input, output, run } from "./lib/feature.ts";
 import { beforePlan } from "./lib/before-plan.ts";

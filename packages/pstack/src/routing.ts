@@ -1,8 +1,8 @@
-import { action, actionRef, record, recordId } from "@niwa-labs/core";
-import type { Caller } from "@niwa-labs/core";
-import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
-import { withBlocks } from "@niwa-labs/harness/options";
-import type { PluginApi } from "@niwa-labs/plugin";
+import { action, actionRef, record, recordId } from "@niwa-labs/niwa/core";
+import type { Caller } from "@niwa-labs/niwa/core";
+import type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
+import { withBlocks } from "@niwa-labs/niwa/harness/options";
+import type { PluginApi } from "@niwa-labs/niwa/plugin";
 import { z } from "zod";
 
 import { independent } from "./independence.ts";

@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { action, actionName, actionRef } from "@niwa-labs/core";
-import { BUILTIN_WORKFLOW, SCRIPT_PACKAGE, plugin } from "@niwa-labs/plugin";
-import { createNiwa, eventually, git, tempHome, workflow } from "@niwa-labs/testing";
+import { action, actionName, actionRef } from "@niwa-labs/niwa/core";
+import { BUILTIN_WORKFLOW, SCRIPT_PACKAGE, plugin } from "@niwa-labs/niwa/plugin";
+import { createNiwa, eventually, git, tempHome, workflow } from "@niwa-labs/niwa/testing";
 import { z } from "zod";
 
 import { UNGATED, gatedOf, scriptOf } from "../src/catalog.ts";
@@ -172,7 +172,7 @@ test("shipping cleans up bound worktree on confirmed merge under on-land, retain
   const root = realpathSync(temp.path);
   const repoPath = join(root, "repo");
   const host = createNiwa({ home });
-  const forgeRoot = realpathSync(join(dirname(fileURLToPath(import.meta.resolve("@niwa-labs/forge/records"))), ".."));
+  const forgeRoot = realpathSync(join(dirname(fileURLToPath(import.meta.resolve("@niwa-labs/niwa-forge/records"))), ".."));
   const shippingFile = scriptOf("shipping");
   const project = { host: "forge.example.invalid", path: "team/app" };
   const author = { kind: "session" as const, harness: "author", id: "s-author" };
@@ -204,7 +204,7 @@ test("shipping cleans up bound worktree on confirmed merge under on-land, retain
     host.use(
       git({ cleanup: false }),
       plugin("shipping-cleanup-fixture", (api) => {
-        api.offer(SCRIPT_PACKAGE, { name: "@niwa-labs/forge", root: forgeRoot });
+        api.offer(SCRIPT_PACKAGE, { name: "@niwa-labs/niwa-forge", root: forgeRoot });
         api.offer(BUILTIN_WORKFLOW, { name: "shipping", description: "Shipping test", file: shippingFile });
         api.action(
           action(procRun, {

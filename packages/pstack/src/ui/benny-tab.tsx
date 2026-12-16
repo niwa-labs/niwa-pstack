@@ -3,7 +3,7 @@
  */
 
 import { useState, type ReactElement } from "react";
-import { target, useNavigation, type NiwaClient } from "@niwa-labs/ui";
+import { target, useNavigation, type NiwaClient } from "@niwa-labs/niwa/ui";
 import {
   Alert,
   Badge,
@@ -15,7 +15,7 @@ import {
   Input,
   Textarea,
   formatAgo,
-} from "@niwa-labs/ui-kit";
+} from "@niwa-labs/niwa/ui-kit";
 
 import { cleanText, errorMessage, type StudioBennyReport } from "./data.ts";
 

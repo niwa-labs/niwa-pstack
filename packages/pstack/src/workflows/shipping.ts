@@ -1,8 +1,8 @@
 // Shipping: land a verified stack, bottom up, one pull request at a time, each under the merge policy at its current
 // head; the first one the policy refuses stops the rest, which wait on it.
 
-import { makeWorktree, removeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree, removeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { output } from "zod";
 
 import { isRefusal } from "./lib/catalog.ts";

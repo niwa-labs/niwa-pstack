@@ -3,7 +3,7 @@
 // for a clear, new bug; the verdict is recorded for his reproduction to start on, and the script, not the session, posts
 // it once in the report's own thread through the owner's report channel.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { roles, seatOptions, stepTag, withTask } from "./lib/script.ts";
 import text from "./texts/benny-triage.json";

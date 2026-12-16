@@ -1,7 +1,7 @@
-import { map, vendorOf } from "@niwa-labs/flow";
-import { makeWorktree, removeWorktree } from "@niwa-labs/flow-code";
-import { bestOf, blindSet } from "@niwa-labs/flow-eval";
-import type { ScriptApi } from "@niwa-labs/script";
+import { map, vendorOf } from "@niwa-labs/niwa/flow";
+import { makeWorktree, removeWorktree } from "@niwa-labs/niwa/flow-code";
+import { bestOf, blindSet } from "@niwa-labs/niwa/flow-eval";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { settleWorktree } from "./lib/cleanup.ts";

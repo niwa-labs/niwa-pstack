@@ -1,8 +1,8 @@
 // Investigation: a read-only answer to a question about the code, with the sources it rests on. The lead traces
 // the code in the local clone and answers; nothing is changed and no pull request is opened.
 
-import { isFatal } from "@niwa-labs/flow";
-import type { ScriptApi } from "@niwa-labs/script";
+import { isFatal } from "@niwa-labs/niwa/flow";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { gitOut } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";

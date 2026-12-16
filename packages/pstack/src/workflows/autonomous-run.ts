@@ -2,8 +2,8 @@
 // iteration and never relaxed. An author boxed to one worktree makes the smallest change the evidence justifies each
 // iteration, the predicate is run again, and the run stops when it holds or the iterations run out.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { gitOut, gitRun } from "./lib/git.ts";

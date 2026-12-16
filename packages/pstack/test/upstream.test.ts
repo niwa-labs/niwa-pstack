@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tempDir } from "@niwa-labs/testing";
+import { tempDir } from "@niwa-labs/niwa/testing";
 
 import { checkoutPathOf, playbookNames, refreshUpstream, snapshotPathOf } from "../src/upstream.ts";
 import { commitFiles, git } from "./mapping-support.ts";

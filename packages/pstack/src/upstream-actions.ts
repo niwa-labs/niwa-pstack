@@ -9,10 +9,10 @@
 import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { action, decodeCursor, encodeCursor, hashCursorFilter, ValidationError } from "@niwa-labs/core";
-import type { Action } from "@niwa-labs/core";
-import { Git, openMap, recordMap, summaryOf, unreadable, writeAssembled } from "@niwa-labs/upstream-map";
-import type { ToolContext } from "@niwa-labs/upstream-map";
+import { action, decodeCursor, encodeCursor, hashCursorFilter, ValidationError } from "@niwa-labs/niwa/core";
+import type { Action } from "@niwa-labs/niwa/core";
+import { Git, openMap, recordMap, summaryOf, unreadable, writeAssembled } from "@niwa-labs/niwa/upstream-map";
+import type { ToolContext } from "@niwa-labs/niwa/upstream-map";
 import { z } from "zod";
 
 import { worktreePlace, worktreesOf } from "./author.ts";

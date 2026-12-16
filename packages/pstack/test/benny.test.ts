@@ -4,7 +4,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 
-import { eventually } from "@niwa-labs/testing";
+import { eventually } from "@niwa-labs/niwa/testing";
 
 import { BENNY, UNGATED, gatedOf } from "../src/catalog.ts";
 import { builtins, defaultAnswers, pstackHost, recordsOf, registeredAll } from "./support.ts";

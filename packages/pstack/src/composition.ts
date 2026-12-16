@@ -14,13 +14,13 @@
  * ```
  */
 
-import { evidence } from "@niwa-labs/evidence";
-import { forge } from "@niwa-labs/forge";
-import type { ForgeOptions } from "@niwa-labs/forge";
-import { plan } from "@niwa-labs/plan";
-import type { CallerBinding, Plugin } from "@niwa-labs/plugin";
-import { watch } from "@niwa-labs/watch";
-import type { WatchOptions } from "@niwa-labs/watch";
+import { evidence } from "@niwa-labs/niwa-evidence";
+import { forge } from "@niwa-labs/niwa-forge";
+import type { ForgeOptions } from "@niwa-labs/niwa-forge";
+import { plan } from "@niwa-labs/niwa-plan";
+import type { CallerBinding, Plugin } from "@niwa-labs/niwa/plugin";
+import { watch } from "@niwa-labs/niwa-watch";
+import type { WatchOptions } from "@niwa-labs/niwa-watch";
 
 import { pstackPlugin } from "./plugin.ts";
 import type { PstackOptions } from "./plugin.ts";
@@ -40,13 +40,13 @@ export const PSTACK_NEEDS = {
   /** The binding by which a session attests under one address: the one evidence is given. */
   addressing: "the caller binding of the sessions and agents modules",
   /** The sessions module, before pstack: the workflow SDK starts the boxed sessions through it. */
-  sessions: "@niwa-labs/sessions",
+  sessions: "@niwa-labs/niwa/sessions",
   /** The git module, before pstack: the worktrees the lanes work in. */
-  git: "@niwa-labs/git",
+  git: "@niwa-labs/niwa/git",
   /** History supplies scoped prior sessions and transcript windows for Session pickup. */
-  history: "@niwa-labs/history",
+  history: "@niwa-labs/niwa/history",
   /** The workflow module, after pstack: the entry, the playbooks and the suite are its built-ins. */
-  workflow: "@niwa-labs/workflow",
+  workflow: "@niwa-labs/niwa/workflow",
   /** With `benny`: plugins of the owner's that offer his three ports, before pstack (`benny.ports`, or installed by the host). */
   bennyPorts: "plugins that offer the issue tracker, report channel and product control ports of Benny",
 } as const;

@@ -3,16 +3,16 @@ import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { action, actionName, record } from "@niwa-labs/core";
-import { PrMerged } from "@niwa-labs/forge/records";
-import { BUILTIN_WORKFLOW, SCRIPT_PACKAGE, plugin } from "@niwa-labs/plugin";
-import { createNiwa, eventually, git, tempHome, workflow } from "@niwa-labs/testing";
+import { action, actionName, record } from "@niwa-labs/niwa/core";
+import { PrMerged } from "@niwa-labs/niwa-forge/records";
+import { BUILTIN_WORKFLOW, SCRIPT_PACKAGE, plugin } from "@niwa-labs/niwa/plugin";
+import { createNiwa, eventually, git, tempHome, workflow } from "@niwa-labs/niwa/testing";
 import { z } from "zod";
 
 import { commitFile, gitIn } from "./support.ts";
 
 const project = { host: "example.invalid", path: "team/repo" };
-const forgeRoot = realpathSync(join(dirname(fileURLToPath(import.meta.resolve("@niwa-labs/forge/records"))), ".."));
+const forgeRoot = realpathSync(join(dirname(fileURLToPath(import.meta.resolve("@niwa-labs/niwa-forge/records"))), ".."));
 const source = fileURLToPath(new URL("../src/workflows/worktree-cleanup.ts", import.meta.url));
 
 const Worktree = z.object({ id: z.string(), path: z.string(), repo: z.string(), branch: z.string(), baseSha: z.string() });
@@ -33,7 +33,7 @@ test("an observed merge removes only its bound unchanged checkout", async () => 
     gitIn(repo, "remote", "add", "origin", `https://${project.host}/${project.path}.git`);
     host.use(git({ cleanup: false }), plugin("cleanup-fixture", (api) => {
       api.declare(PrMerged, Binding);
-      api.offer(SCRIPT_PACKAGE, { name: "@niwa-labs/forge", root: forgeRoot });
+      api.offer(SCRIPT_PACKAGE, { name: "@niwa-labs/niwa-forge", root: forgeRoot });
       api.offer(BUILTIN_WORKFLOW, { name: "cleanup", description: "Clean the checkout for a merge", file: source, triggers: [PrMerged] });
       api.action(action("pstack.pr.binding", {
         description: "Find the fixture checkout bound to a merge.",

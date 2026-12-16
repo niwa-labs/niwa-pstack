@@ -1,5 +1,5 @@
-import { isFatal } from "@niwa-labs/flow";
-import { makeWorktree } from "@niwa-labs/flow-code";
+import { isFatal } from "@niwa-labs/niwa/flow";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
 import type { z as Z } from "zod";
 
 import { settleWorktree } from "./cleanup.ts";

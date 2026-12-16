@@ -4,10 +4,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tempDir } from "@niwa-labs/testing";
+import { tempDir } from "@niwa-labs/niwa/testing";
 
-import { formatMapping } from "@niwa-labs/upstream-map";
-import type { Entry } from "@niwa-labs/upstream-map";
+import { formatMapping } from "@niwa-labs/niwa/upstream-map";
+import type { Entry } from "@niwa-labs/niwa/upstream-map";
 import { refreshUpstream } from "../src/upstream.ts";
 import { commitFiles, git } from "./mapping-support.ts";
 

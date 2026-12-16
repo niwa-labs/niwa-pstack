@@ -8,9 +8,9 @@
  * verdict goes back to, and the control of the product his reproduction drives.
  */
 
-import { actionRef } from "@niwa-labs/core";
-import { offerKey } from "@niwa-labs/plugin";
-import type { OfferKey } from "@niwa-labs/plugin";
+import { actionRef } from "@niwa-labs/niwa/core";
+import { offerKey } from "@niwa-labs/niwa/plugin";
+import type { OfferKey } from "@niwa-labs/niwa/plugin";
 import { z } from "zod";
 
 /** What a provider says of itself when it offers a port. */

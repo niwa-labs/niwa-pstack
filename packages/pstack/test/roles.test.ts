@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
-import { createNiwa, plugin, tempHome } from "@niwa-labs/testing";
+import { createNiwa, plugin, tempHome } from "@niwa-labs/niwa/testing";
 
 import { pstackPlugin } from "../src/plugin.ts";
 import { pstackSeat } from "../src/routing.ts";

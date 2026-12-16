@@ -3,7 +3,7 @@
 // with the same repository. Its rights are given by target templates, filled from the repository it is started on,
 // so a run of the entry merges, opens pull requests and runs commands only there.
 
-import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
+import type { ScriptApi, ScriptClient } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { runBuiltin } from "./catalog.ts";

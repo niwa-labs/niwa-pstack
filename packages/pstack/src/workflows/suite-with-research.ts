@@ -1,4 +1,4 @@
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { input, output, run } from "./lib/suite.ts";
 

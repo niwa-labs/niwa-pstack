@@ -21,7 +21,7 @@ const SHARED_EXTERNALS = [
   "react-dom/client",
   "react/jsx-runtime",
   "react/compiler-runtime",
-  "@niwa-labs/ui-kit",
+  "@niwa-labs/niwa/ui-kit",
 ];
 
 test("pstack-app bundle has valid manifest, HTML shell, styles, and ambient bridge types", () => {

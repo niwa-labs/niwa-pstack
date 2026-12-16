@@ -9,8 +9,8 @@ import {
   pathsIn,
   refreshUpstream as refreshSnapshot,
   snapshotPathOf as mappedSnapshotPath,
-} from "@niwa-labs/upstream-map";
-import type { SnapshotSpec, TextSpec, UpstreamMapConfig, UpstreamSource } from "@niwa-labs/upstream-map";
+} from "@niwa-labs/niwa/upstream-map";
+import type { SnapshotSpec, TextSpec, UpstreamMapConfig, UpstreamSource } from "@niwa-labs/niwa/upstream-map";
 
 export type { UpstreamSource };
 

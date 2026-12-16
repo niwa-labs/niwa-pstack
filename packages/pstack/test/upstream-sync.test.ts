@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { eventually } from "@niwa-labs/testing";
+import { eventually } from "@niwa-labs/niwa/testing";
 
 import { GATED, SYNC, UNGATED, gatedOf, scriptOf } from "../src/catalog.ts";
 import { builtins, commitFile, gitIn, pstackHost, registeredAll } from "./support.ts";

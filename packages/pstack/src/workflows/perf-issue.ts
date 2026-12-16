@@ -2,8 +2,8 @@
 // own, an owner lane carries the fix to a verified pull request, and the same measurement runs on the fix. The
 // numbers are measured, never read off the source.
 
-import { makeWorktree, removeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree, removeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { boundaryArchitecture, changeResult, changedSchema, frame, titleOf } from "./lib/change.ts";
 import { settleUnlandedWorktree } from "./lib/cleanup.ts";

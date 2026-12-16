@@ -1,9 +1,9 @@
 // Feature: the lead traces the subsystem and names the shape the change is built on and the throughput checkpoint;
 // an owner lane builds it in a boxed worktree and carries it to a verified pull request.
 
-import { isFatal } from "@niwa-labs/flow";
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
+import { isFatal } from "@niwa-labs/niwa/flow";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi, ScriptClient } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { independent } from "../../independence.ts";

@@ -3,9 +3,9 @@
 // its branch, its pull request based on it. Started with `restack`, the run instead carries the pull requests above a
 // lower one onto its new head and prepares a publication handoff with exact head and base preconditions.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { output } from "zod";
 
 import { countersign, supervisedDelivery } from "./lib/autopilot.ts";

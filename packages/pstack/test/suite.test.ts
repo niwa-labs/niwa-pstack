@@ -4,9 +4,9 @@
 
 import { afterEach, expect, test } from "bun:test";
 
-import { AccessGranted, runIdOfPrincipal } from "@niwa-labs/core";
-import { PrMerged } from "@niwa-labs/forge/records";
-import { eventually } from "@niwa-labs/testing";
+import { AccessGranted, runIdOfPrincipal } from "@niwa-labs/niwa/core";
+import { PrMerged } from "@niwa-labs/niwa-forge/records";
+import { eventually } from "@niwa-labs/niwa/testing";
 
 import { UNGATED, gatedOf } from "../src/catalog.ts";
 import { builtins, defaultAnswers, pstackHost, recordsOf, registeredAll, syncErrors } from "./support.ts";

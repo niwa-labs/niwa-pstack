@@ -1,7 +1,7 @@
 // Refactoring: the lead names the contract, the pin that holds it, and the shape the code should have; the owner
 // lane pins the behaviour first and moves the structure under it.
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { runBuiltin } from "./lib/catalog.ts";
 import { changedSchema, frame } from "./lib/change.ts";

@@ -7,11 +7,11 @@
  * verdict under their own name; a verdict counts only when evidence says it covers the head and is not the author's.
  */
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
-import { durationMs } from "@niwa-labs/forge/flow";
-import { pipelinesOfPr } from "@niwa-labs/forge/records";
-import type { Pipeline } from "@niwa-labs/forge/records";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
+import { durationMs } from "@niwa-labs/niwa-forge/flow";
+import { pipelinesOfPr } from "@niwa-labs/niwa-forge/records";
+import type { Pipeline } from "@niwa-labs/niwa-forge/records";
 
 import { VERDICTS } from "../../policy.ts";
 import type { VerdictName } from "../../policy.ts";

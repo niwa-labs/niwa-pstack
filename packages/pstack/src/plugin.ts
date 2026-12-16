@@ -3,12 +3,12 @@
  * tells its scripts the roles the owner gave it, and checks the author seat and box settings.
  */
 
-import { action, coveringRule } from "@niwa-labs/core";
-import type { ActionRef } from "@niwa-labs/core";
-import type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
-import { AGENT, BUILTIN_WORKFLOW, plugin } from "@niwa-labs/plugin";
-import type { Plugin } from "@niwa-labs/plugin";
-import { GLANCE_SLICE, SURFACE_SOURCE, UI_MODULE } from "@niwa-labs/surface/contract";
+import { action, coveringRule } from "@niwa-labs/niwa/core";
+import type { ActionRef } from "@niwa-labs/niwa/core";
+import type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
+import { AGENT, BUILTIN_WORKFLOW, plugin } from "@niwa-labs/niwa/plugin";
+import type { Plugin } from "@niwa-labs/niwa/plugin";
+import { GLANCE_SLICE, SURFACE_SOURCE, UI_MODULE } from "@niwa-labs/niwa/surface/contract";
 
 import { authorLaunch, worktreesOf } from "./author.ts";
 import { SUITE_BUILTIN, gatedOf, scriptOf } from "./catalog.ts";

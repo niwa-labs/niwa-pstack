@@ -1,8 +1,30 @@
 {
-  "name": "@niwa-labs/pstack",
-  "version": "0.5.0",
+  "name": "@niwa-labs/niwa-pstack",
+  "version": "0.6.0",
+  "description": "Durable engineering development playbooks composition for Niwa",
   "license": "MIT",
   "type": "module",
+  "homepage": "https://niwa.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/niwa-labs/niwa-pstack.git",
+    "directory": "packages/pstack"
+  },
+  "bugs": {
+    "url": "https://github.com/niwa-labs/niwa-pstack/issues"
+  },
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "upstream/LICENSE",
+    "README.md"
+  ],
   "scripts": {
     "upstream-map": "bun scripts/upstream-map.ts"
   },
@@ -12,33 +34,29 @@
     "./ui": "./src/ui/index.tsx"
   },
   "dependencies": {
-    "@niwa-labs/core": "*",
-    "@niwa-labs/evidence": "*",
-    "@niwa-labs/flow": "*",
-    "@niwa-labs/flow-code": "*",
-    "@niwa-labs/flow-eval": "*",
-    "@niwa-labs/forge": "*",
-    "@niwa-labs/harness": "*",
-    "@niwa-labs/plan": "*",
-    "@niwa-labs/plugin": "*",
-    "@niwa-labs/script": "*",
-    "@niwa-labs/surface": "*",
-    "@niwa-labs/ui": "*",
-    "@niwa-labs/ui-kit": "*",
-    "@niwa-labs/upstream-map": "*",
-    "@niwa-labs/watch": "*",
-    "@niwa-labs/workflow": "*",
+    "@niwa-labs/niwa-evidence": "^0.6.0",
+    "@niwa-labs/niwa-forge": "^0.6.0",
+    "@niwa-labs/niwa-plan": "^0.6.0",
+    "@niwa-labs/niwa-watch": "^0.6.0",
     "zod": "^4.6.7"
   },
-  "devDependencies": {
-    "@niwa-labs/sessions": "*",
-    "@niwa-labs/testing": "*",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
+  "peerDependencies": {
+    "@niwa-labs/niwa": "^0.10.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "peerDependencies": {
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@niwa-labs/niwa": "^0.10.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

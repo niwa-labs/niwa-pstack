@@ -1,4 +1,4 @@
-# @niwa-labs/pstack
+# @niwa-labs/niwa-pstack
 
 Delivery playbooks run as niwa's built-in workflows: an entry that routes a request to the playbook it needs, one
 workflow per upstream playbook, Benny for issue reports when he is enabled, and a suite that tries every new version
@@ -7,7 +7,7 @@ of them before the host runs it.
 ## Composition
 
 ```ts
-import { addressingOf, pstack } from "@niwa-labs/pstack";
+import { addressingOf, pstack } from "@niwa-labs/niwa-pstack";
 
 const base = defaultComposition({ home, harnesses, agents });
 const beforeWorkflow = base.filter((part) => part.name !== "workflow");
@@ -48,7 +48,7 @@ Put the forge token in `$NIWA_HOME/secrets/GITLAB_TOKEN` and run `niwa serve com
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { HarnessInstanceRegistry, claudeCodeKind, codexKind, defaultComposition, ncodeKind, secret } from "@niwa-labs/niwa";
-import { addressingOf, codeResearch, pstack } from "@niwa-labs/pstack";
+import { addressingOf, codeResearch, pstack } from "@niwa-labs/niwa-pstack";
 
 const home = process.env.NIWA_HOME ?? join(homedir(), ".niwa");
 const harnesses = new HarnessInstanceRegistry();
@@ -109,7 +109,7 @@ Keep the existing `roles` for static assignments. For dynamic routing, give Sess
 map from `defineProfiles`. Return a profile key or a flat seat. TypeScript checks the keys against the map.
 
 ```ts
-import { defineProfiles } from "@niwa-labs/sessions";
+import { defineProfiles } from "@niwa-labs/niwa/sessions";
 
 const profiles = defineProfiles({
   writer: { description: "Implementation", harness: "codex", vendor: "openai" },
@@ -176,7 +176,7 @@ The `entry` workflow accepts `{ request, repo, worktrees, base }` plus optional 
 ### Pstack Workbench app
 
 `examples/pstack-app/` contains a reference Niwa App (`app.json`, `index.html`, `app.tsx`) built on `/a/_/niwa.css`,
-shared React, and `@niwa-labs/ui-kit`. Publish it with `app.publish({ id: "pstack", dir: "packages/pstack/examples/pstack-app" })`
+shared React, and `@niwa-labs/niwa/ui-kit`. Publish it with `app.publish({ id: "pstack", dir: "packages/pstack/examples/pstack-app" })`
 to launch orchestrated or direct playbooks, inspect role bindings, monitor live run phases, and answer open owner decisions inline.
 
 The playbooks are upstream's text with niwa's wording where upstream names something a session does not have: Cursor's
@@ -252,7 +252,7 @@ The channel also takes reports in: when one arrives, its plugin calls `benny.rep
 its `source`. The control has no default for any project; the others have none either.
 
 - The types are the action references `bennyTrackerFind`, `bennyChannelReply`, `bennyControlDrive` and the rest,
-  exported from `@niwa-labs/pstack` with their zod schemas. `action(ref, { ... })` builds the action from a
+  exported from `@niwa-labs/niwa-pstack` with their zod schemas. `action(ref, { ... })` builds the action from a
   reference, so a provider and pstack check against one schema. The description of each reference says what the
   action must and must not do: `inspect` is read-only, `drive` is a real user action and never an injected state,
   `reply` posts in the report's thread and nowhere else, `create` makes an issue that links back to its source.
@@ -268,9 +268,9 @@ its `source`. The control has no default for any project; the others have none e
 A minimal tracker provider:
 
 ```ts
-import { action } from "@niwa-labs/core";
-import { plugin } from "@niwa-labs/plugin";
-import { BENNY_TRACKER, bennyTrackerComment, bennyTrackerCreate, bennyTrackerFind, bennyTrackerLinkPr } from "@niwa-labs/pstack";
+import { action } from "@niwa-labs/niwa/core";
+import { plugin } from "@niwa-labs/niwa/plugin";
+import { BENNY_TRACKER, bennyTrackerComment, bennyTrackerCreate, bennyTrackerFind, bennyTrackerLinkPr } from "@niwa-labs/niwa-pstack";
 
 // `acme` is your tracker's own client; the plugin only maps it onto the contract.
 export function acmeTracker() {

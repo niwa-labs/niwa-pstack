@@ -1,6 +1,6 @@
 // Clean up the registered checkout of the pull request named by an observed merge.
-import { PrMerged } from "@niwa-labs/forge/records";
-import type { ScriptApi } from "@niwa-labs/script";
+import { PrMerged } from "@niwa-labs/niwa-forge/records";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { isRefusal } from "./lib/catalog.ts";
 import { repoSchema } from "./lib/inputs.ts";

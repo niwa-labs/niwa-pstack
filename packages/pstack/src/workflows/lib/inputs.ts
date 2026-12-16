@@ -3,7 +3,7 @@
  * script runs, by a process that has `z` and nothing else of the script runtime.
  */
 
-import type { ScriptApi } from "@niwa-labs/script";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { BUDGET, CLEANUP_POLICIES, COMPLEXITY, RISK } from "../../task-profile.ts";
 

@@ -39,7 +39,7 @@ export {
 export type { PortOffer } from "./ports.ts";
 export { CLEANUP_POLICIES } from "./task-profile.ts";
 export type { PstackTaskProfile } from "./task-profile.ts";
-export type { WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
+export type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
 export { pstackSeat } from "./routing.ts";
 export type { PstackRouteContext, PstackProfiles } from "./routing.ts";
 export { pstackPlugin } from "./plugin.ts";
@@ -63,5 +63,5 @@ export type {
 } from "./surface.ts";
 export { refreshUpstream, playbookNames } from "./upstream.ts";
 export type { UpstreamSource } from "./upstream.ts";
-export { accept, advance, analyze, assemble, formatMapping, formatReport, parseMapping } from "@niwa-labs/upstream-map";
-export type { AssembledText, Mapping, Report } from "@niwa-labs/upstream-map";
+export { accept, advance, analyze, assemble, formatMapping, formatReport, parseMapping } from "@niwa-labs/niwa/upstream-map";
+export type { AssembledText, Mapping, Report } from "@niwa-labs/niwa/upstream-map";

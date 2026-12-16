@@ -1,8 +1,8 @@
 // Babysit: the merge frontier of one pull request, in a declared mode, in upstream's order: conflicts, threads, CI.
 // The branch owner resolves base drift. A reviewer diagnoses threads and failed CI before a repair is dispatched.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { gitRun } from "./lib/git.ts";
 import { playbookInput } from "./lib/inputs.ts";

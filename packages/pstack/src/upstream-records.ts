@@ -2,7 +2,7 @@
  * The action references of the upstream sync: what its script calls on the pstack plugin.
  */
 
-import { actionRef } from "@niwa-labs/core";
+import { actionRef } from "@niwa-labs/niwa/core";
 import { z } from "zod";
 
 /** The upstream sync's own steps, done by the plugin in a worktree: the tool and git run on the host, not in a box. */

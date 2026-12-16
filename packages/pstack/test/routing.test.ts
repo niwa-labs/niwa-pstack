@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { createNiwa, plugin, tempHome } from "@niwa-labs/testing";
-import type { ScriptClient } from "@niwa-labs/script";
+import { createNiwa, plugin, tempHome } from "@niwa-labs/niwa/testing";
+import type { ScriptClient } from "@niwa-labs/niwa/script";
 
 import { pstack } from "../src/composition.ts";
 import type { PstackCompositionOptions } from "../src/composition.ts";

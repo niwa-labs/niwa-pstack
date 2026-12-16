@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — 2026-12-16
+
+- Rename the package to `@niwa-labs/niwa-pstack`, migrate all imports and
+  built-in playbooks to `@niwa-labs/niwa/*` and `@niwa-labs/niwa-*` plugins
+  with peer dependencies on `@niwa-labs/niwa`, and add GitHub Actions OIDC
+  release verification and publishing.
+- Wire shared worktree cleanup policies into P-Stack playbooks, pin routed role
+  seats per attempt with isolated author sandbox settings, and support harness
+  option blocks on role seats.
+
 ## 0.5.0 — 2026-12-14
 
 - Sync `@niwa-labs/pstack` to upstream `cursor/plugins` `c6a1d764`, adding

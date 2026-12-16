@@ -1,8 +1,8 @@
 // Authoring a skill: the lead names the skill, the decisions behind its text and how it is validated; the owner lane
 // writes it and the verifiers check it.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { isRefusal } from "./lib/catalog.ts";
 import { changedSchema, frame } from "./lib/change.ts";

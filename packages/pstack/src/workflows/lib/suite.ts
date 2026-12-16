@@ -2,7 +2,7 @@
 // candidates, each started by its version, and promotes the whole set in one action when every scenario passes.
 // The playbooks the entry starts are pinned to the set under trial, so the set is tried as it will run.
 
-import type { ScriptApi, ScriptClient } from "@niwa-labs/script";
+import type { ScriptApi, ScriptClient } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { OPTIONAL, SCENARIOS } from "../scenarios.ts";

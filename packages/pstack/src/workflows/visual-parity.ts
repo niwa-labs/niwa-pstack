@@ -1,7 +1,7 @@
-import { map } from "@niwa-labs/flow";
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { Worktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { map } from "@niwa-labs/niwa/flow";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 import type { z as Z } from "zod";
 
 import { isRefusal } from "./lib/catalog.ts";

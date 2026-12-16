@@ -1,13 +1,13 @@
 /**
  * Shared policy-driven worktree cleanup for pstack playbooks.
  *
- * Delegates to `@niwa-labs/flow-code`'s `cleanupWorktree` (`git.worktree.cleanup`) so pin safety,
+ * Delegates to `@niwa-labs/niwa/flow-code`'s `cleanupWorktree` (`git.worktree.cleanup`) so pin safety,
  * dirty/head guards, and branch preservation live in one place, while never letting cleanup errors
  * fail an already-completed delivery or confirmed merge.
  */
 
-import { cleanupWorktree } from "@niwa-labs/flow-code";
-import type { Worktree, WorktreeCleanupOptions, WorktreeCleanupOutcome, WorktreeCleanupPolicy } from "@niwa-labs/flow-code";
+import { cleanupWorktree } from "@niwa-labs/niwa/flow-code";
+import type { Worktree, WorktreeCleanupOptions, WorktreeCleanupOutcome, WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
 
 import { isRefusal } from "./catalog.ts";
 import { api, cleanupPolicy } from "./script.ts";

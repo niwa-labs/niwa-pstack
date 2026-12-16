@@ -8,8 +8,8 @@
  * The other roles read and answer; a verifier also attests what it found, under its own name.
  */
 
-import { withBlocks } from "@niwa-labs/harness/options";
-import type { ScriptHarnessBlocks } from "@niwa-labs/script";
+import { withBlocks } from "@niwa-labs/niwa/harness/options";
+import type { ScriptHarnessBlocks } from "@niwa-labs/niwa/script";
 import { z } from "zod";
 
 import { independent } from "./independence.ts";

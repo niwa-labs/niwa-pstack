@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { coveringRule, fillRule, grant, isRuleTemplate, principalOf } from "@niwa-labs/core";
-import type { Action, ActionContext } from "@niwa-labs/core";
-import { declarationField, literalOf } from "@niwa-labs/script";
-import { connect, createNiwa, eventually, plugin, tempDir } from "@niwa-labs/testing";
+import { coveringRule, fillRule, grant, isRuleTemplate, principalOf } from "@niwa-labs/niwa/core";
+import type { Action, ActionContext } from "@niwa-labs/niwa/core";
+import { declarationField, literalOf } from "@niwa-labs/niwa/script";
+import { connect, createNiwa, eventually, plugin, tempDir } from "@niwa-labs/niwa/testing";
 import ts from "typescript";
 import { z } from "zod";
 

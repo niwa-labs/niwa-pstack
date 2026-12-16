@@ -2,8 +2,8 @@
 // code, types, lints, or tests, delete dead prose, and optionally prune surviving prose under 3-arm blinded ablation
 // following the Eval playbook's blinding and cross-vendor grading hygiene.
 
-import { vendorOf } from "@niwa-labs/flow";
-import type { ScriptApi } from "@niwa-labs/script";
+import { vendorOf } from "@niwa-labs/niwa/flow";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { isRefusal } from "./lib/catalog.ts";
 import { changeResult, changedSchema, titleOf } from "./lib/change.ts";

@@ -6,8 +6,8 @@
  * works for; their bindings give that address, and evidence is given the result.
  */
 
-import { principalBinding } from "@niwa-labs/evidence";
-import type { CallerBinding, Plugin } from "@niwa-labs/plugin";
+import { principalBinding } from "@niwa-labs/niwa-evidence";
+import type { CallerBinding, Plugin } from "@niwa-labs/niwa/plugin";
 
 /** A plugin that hands out a binding of its callers, as the sessions and agents modules do. */
 export type Binding = Plugin & { bind(fallback?: CallerBinding): CallerBinding };

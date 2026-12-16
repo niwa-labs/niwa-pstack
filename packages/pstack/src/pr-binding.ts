@@ -1,7 +1,7 @@
-import { action, actionRef, record, runIdOfPrincipal } from "@niwa-labs/core";
-import type { JournalReader } from "@niwa-labs/core";
-import type { PluginApi } from "@niwa-labs/plugin";
-import { BuiltinsWanted, RunRequested, RunStarted, WorkflowRegistered, storedEntry } from "@niwa-labs/workflow/records";
+import { action, actionRef, record, runIdOfPrincipal } from "@niwa-labs/niwa/core";
+import type { JournalReader } from "@niwa-labs/niwa/core";
+import type { PluginApi } from "@niwa-labs/niwa/plugin";
+import { BuiltinsWanted, RunRequested, RunStarted, WorkflowRegistered, storedEntry } from "@niwa-labs/niwa/workflow/records";
 import { z } from "zod";
 
 import { SessionAddress } from "./records.ts";

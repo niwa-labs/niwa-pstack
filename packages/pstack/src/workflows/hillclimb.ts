@@ -3,8 +3,8 @@
 // that counts, else reverted in full. It stops when the target is met after the least number of attempts, or when the
 // attempts run out; every attempt is a row of the decision log.
 
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { settleUnlandedWorktree } from "./lib/cleanup.ts";
 import { gitOut } from "./lib/git.ts";

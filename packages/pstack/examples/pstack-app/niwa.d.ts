@@ -1,6 +1,6 @@
 /**
  * Ambient TypeScript declarations for the Niwa Apps client bridge (`window.niwa`).
- * Matches `@niwa-labs/web`'s auto-injected `/a/_/niwa.js` bridge.
+ * Matches `@niwa-labs/niwa/web`'s auto-injected `/a/_/niwa.js` bridge.
  */
 
 interface NiwaAppMeta {

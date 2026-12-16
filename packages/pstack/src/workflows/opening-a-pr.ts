@@ -1,8 +1,8 @@
 // Opening a PR: a branch the work is on, published, becomes a pull request that is ready for review: the lead reads
 // the branch against trunk and writes the title and the one-minute briefing under the headings upstream asks for.
 
-import { makeWorktree, removeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree, removeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { playbookInput } from "./lib/inputs.ts";
 import { prBriefing } from "./lib/pr-briefing.ts";

@@ -1,5 +1,5 @@
-import { makeWorktree } from "@niwa-labs/flow-code";
-import type { ScriptApi } from "@niwa-labs/script";
+import { makeWorktree } from "@niwa-labs/niwa/flow-code";
+import type { ScriptApi } from "@niwa-labs/niwa/script";
 
 import { frame } from "./lib/change.ts";
 import { settleUnlandedWorktree } from "./lib/cleanup.ts";

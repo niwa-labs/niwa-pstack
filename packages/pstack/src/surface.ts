@@ -1,5 +1,5 @@
 /**
- * Surface sources, glance slices, and UI module manifest for `@niwa-labs/pstack`.
+ * Surface sources, glance slices, and UI module manifest for `@niwa-labs/niwa-pstack`.
  *
  * Pure server module (zero React or browser UI imports):
  * - `pstack.runs`: projects pstack workflow runs (`workflow.run.*`, phases, steps, and
@@ -13,7 +13,7 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-import type { JournalReader, RecordTypeName, Seq, StoredRecord } from "@niwa-labs/core";
+import type { JournalReader, RecordTypeName, Seq, StoredRecord } from "@niwa-labs/niwa/core";
 import {
   boundProgressTree,
   computeKimiCpm,
@@ -40,7 +40,7 @@ import {
   type SliceSpec,
   type Source,
   type UiModule,
-} from "@niwa-labs/surface/contract";
+} from "@niwa-labs/niwa/surface/contract";
 
 import { BENNY, GATED, UNGATED } from "./catalog.ts";
 
@@ -2187,7 +2187,7 @@ function reportPrIfPresent(
   return pr === undefined ? {} : { pr };
 }
 
-/** Static `UiModule` manifest for `@niwa-labs/pstack`. */
+/** Static `UiModule` manifest for `@niwa-labs/niwa-pstack`. */
 export function pstackUiModule(): UiModule {
   return defineUiModule({
     id: "pstack",

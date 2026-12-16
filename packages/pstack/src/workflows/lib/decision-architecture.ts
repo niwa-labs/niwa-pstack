@@ -1,4 +1,4 @@
-import { isFatal } from "@niwa-labs/flow";
+import { isFatal } from "@niwa-labs/niwa/flow";
 
 import { independent } from "../../independence.ts";
 import { zod } from "./inputs.ts";

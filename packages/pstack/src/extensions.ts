@@ -1,5 +1,5 @@
-import { withBlocks } from "@niwa-labs/harness/options";
-import type { ScriptHarnessBlocks } from "@niwa-labs/script";
+import { withBlocks } from "@niwa-labs/niwa/harness/options";
+import type { ScriptHarnessBlocks } from "@niwa-labs/niwa/script";
 import { z } from "zod";
 
 import { SeatFields } from "./roles.ts";
