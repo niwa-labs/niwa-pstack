@@ -107,6 +107,9 @@ jobs:
           bun run check:boundaries
           bun run typecheck
 
+      - name: Install ImageMagick for visual parity tests
+        run: command -v magick >/dev/null 2>&1 || brew install imagemagick
+
       - name: Run test suite and upstream map check
         env:
           GIT_AUTHOR_NAME: Niwa CI
