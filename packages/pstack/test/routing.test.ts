@@ -107,14 +107,28 @@ test("preflight checks actual installations, approved forge and independent revi
   const made = await pstackHost({ installed:["lead","author","reviewer","verifier"], onlyBuiltins:[], benny:false });
   try {
     expect(await made.host.call(pstackPreflight,{ playbook:"feature", independent:true, forge:FORGE_HOST })).toEqual({available:true});
-    await expect(made.host.call(pstackPreflight,{ playbook:"feature", forge:"other.invalid" })).rejects.toThrow("authorized forge");
-    await expect(made.host.call(pstackPreflight,{ playbook:"investigation", independent:true })).rejects.toThrow("Independent review");
+    expect(await made.host.call(pstackPreflight,{ playbook:"feature", forge:"other.invalid" })).toEqual({
+      available: false, reason: expect.stringMatching(/authorized forge/),
+    });
+    expect(await made.host.call(pstackPreflight,{ playbook:"feature" })).toEqual({
+      available: false, reason: expect.stringMatching(/authorized forge/),
+    });
+    expect(await made.host.call(pstackPreflight,{ playbook:"investigation", independent:true })).toEqual({
+      available: false, reason: expect.stringMatching(/Independent review/),
+    });
+    expect(await made.host.call(pstackPreflight,{ playbook:"feature", risk:"high", forge:FORGE_HOST })).toEqual({
+      available: false, reason: expect.stringMatching(/explicit/),
+    });
+    await expect(made.host.call(pstackPreflight,{ playbook:"unknown" as "feature" })).rejects.toThrow();
+    await expect(made.host.call(pstackPreflight,{ playbook:"feature", forge:"" })).rejects.toThrow();
     expect((await made.host.records.read()).filter(row=>row.type==="pstack.seat")).toHaveLength(0);
     expect(made.harnesses.calls).toHaveLength(0);
   } finally { await made.close(); }
   const short = await pstackHost({installed:["lead"],onlyBuiltins:[],benny:false});
   try {
     expect(await short.host.call(pstackPreflight,{playbook:"investigation"})).toEqual({available:true});
-    await expect(short.host.call(pstackPreflight,{playbook:"bug-fix", forge:FORGE_HOST})).rejects.toThrow("harness unavailable");
+    expect(await short.host.call(pstackPreflight,{playbook:"bug-fix", forge:FORGE_HOST})).toEqual({
+      available: false, reason: expect.stringMatching(/harness unavailable/),
+    });
   } finally { await short.close(); }
 },30_000);

@@ -58,7 +58,10 @@ export const pstackPreflight = actionRef("pstack.preflight", {
     independent: z.boolean().default(false),
     forge: z.string().min(1).optional(),
   }),
-  output: z.strictObject({ available: z.literal(true) }),
+  output: z.union([
+    z.strictObject({ available: z.literal(true) }),
+    z.strictObject({ available: z.literal(false), reason: z.string().min(1) }),
+  ]),
   internal: true,
 });
 
@@ -116,16 +119,22 @@ export function registerSeats(
   api.action(action(pstackPreflight, {
     effect: "read", recovery: "repeat",
     async run({ independent: requireReview, forge, ...context }, ctx) {
-      const seats = resolveSeats(roles, options, { ...context, attempt: 1 });
+      let seats: z.output<typeof Assignment>;
+      try {
+        seats = resolveSeats(roles, options, { ...context, attempt: 1 });
+      } catch (error) {
+        return { available: false as const, reason: error instanceof Error && error.message.trim() ? error.message : "P-Stack role routing unavailable" };
+      }
       const investigation = context.playbook === "investigation";
       if (!investigation && (!forge || !forges.includes(forge) || !api.actionMeta("forge.pr.ensure")))
-        throw new Error("P-Stack needs an authorized forge for PR delivery");
+        return { available: false as const, reason: "P-Stack needs an authorized forge for PR delivery" };
       if (requireReview && (investigation || !independent(seats.author, seats.reviewer) || !independent(seats.author, seats.verifier)))
-        throw new Error("Independent review unavailable for this playbook");
+        return { available: false as const, reason: "Independent review unavailable for this playbook" };
       const required = investigation ? [seats.lead] : [seats.lead, seats.author, seats.reviewer, seats.verifier];
       for (const name of new Set(required.map(seat => seat.harness))) {
         const { items } = await ctx.step(harnessList, { name, limit: 100 });
-        if (!items.some(h => h.name === name)) throw new Error("P-Stack role harness unavailable: " + name);
+        if (!items.some(h => h.name === name))
+          return { available: false as const, reason: "P-Stack role harness unavailable: " + name };
       }
       return { available: true as const };
     },
