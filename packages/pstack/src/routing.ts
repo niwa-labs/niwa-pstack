@@ -2,6 +2,7 @@ import { action, actionRef, record, recordId } from "@niwa-labs/niwa/core";
 import type { Caller } from "@niwa-labs/niwa/core";
 import type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
 import { withBlocks } from "@niwa-labs/niwa/harness/options";
+import { harnessList } from "@niwa-labs/niwa/sessions/records";
 import type { PluginApi } from "@niwa-labs/niwa/plugin";
 import { z } from "zod";
 
@@ -48,6 +49,18 @@ const Assignment = z.strictObject({
 const Receipt = record("pstack.seat", z.strictObject({
   scope: z.string(), context: Attempt, seats: Assignment, cleanup: CleanupPolicy.optional(),
 }), { providerOnly: "pstack" });
+
+/** No seat is reserved when a caller checks eligibility for an attempt. */
+export const pstackPreflight = actionRef("pstack.preflight", {
+  description: "Check availability and isolation of the routed roles without starting a playbook",
+  input: Task.extend({
+    playbook: z.enum(["investigation", "feature", "bug-fix", "refactoring"]),
+    independent: z.boolean().default(false),
+    forge: z.string().min(1).optional(),
+  }),
+  output: z.strictObject({ available: z.literal(true) }),
+  internal: true,
+});
 
 export const pstackSeat = actionRef("pstack.seat", {
   description: "Pin the playbook's seats together for one logical attempt of the calling run.",
@@ -97,8 +110,26 @@ export function registerSeats(
   roles: Roles,
   options: Routing<PstackProfiles>,
   defaultCleanup: WorktreeCleanupPolicy = "on-land",
+  forges: readonly string[] = [],
 ) {
   api.declare(Receipt);
+  api.action(action(pstackPreflight, {
+    effect: "read", recovery: "repeat",
+    async run({ independent: requireReview, forge, ...context }, ctx) {
+      const seats = resolveSeats(roles, options, { ...context, attempt: 1 });
+      const investigation = context.playbook === "investigation";
+      if (!investigation && (!forge || !forges.includes(forge) || !api.actionMeta("forge.pr.ensure")))
+        throw new Error("P-Stack needs an authorized forge for PR delivery");
+      if (requireReview && (investigation || !independent(seats.author, seats.reviewer) || !independent(seats.author, seats.verifier)))
+        throw new Error("Independent review unavailable for this playbook");
+      const required = investigation ? [seats.lead] : [seats.lead, seats.author, seats.reviewer, seats.verifier];
+      for (const name of new Set(required.map(seat => seat.harness))) {
+        const { items } = await ctx.step(harnessList, { name, limit: 100 });
+        if (!items.some(h => h.name === name)) throw new Error("P-Stack role harness unavailable: " + name);
+      }
+      return { available: true as const };
+    },
+  }));
   api.action(action(pstackSeat, {
     recovery: "repeat", effect: "record", world: "niwa",
     async run(context, ctx) {

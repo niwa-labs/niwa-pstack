@@ -40,7 +40,7 @@ export type { PortOffer } from "./ports.ts";
 export { CLEANUP_POLICIES } from "./task-profile.ts";
 export type { PstackTaskProfile } from "./task-profile.ts";
 export type { WorktreeCleanupPolicy } from "@niwa-labs/niwa/flow-code";
-export { pstackSeat } from "./routing.ts";
+export { pstackSeat, pstackPreflight } from "./routing.ts";
 export type { PstackRouteContext, PstackProfiles } from "./routing.ts";
 export { pstackPlugin } from "./plugin.ts";
 export type { BennyOptions, PstackOptions } from "./plugin.ts";

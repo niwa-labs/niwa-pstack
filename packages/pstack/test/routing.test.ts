@@ -5,11 +5,11 @@ import type { ScriptClient } from "@niwa-labs/niwa/script";
 import { pstack } from "../src/composition.ts";
 import type { PstackCompositionOptions } from "../src/composition.ts";
 import { pstackPlugin } from "../src/plugin.ts";
-import { pstackSeat, resolveSeats } from "../src/routing.ts";
+import { pstackSeat, pstackPreflight, resolveSeats } from "../src/routing.ts";
 import type { PstackRouteContext } from "../src/routing.ts";
 import { Roles } from "../src/roles.ts";
 import { authorOptions, seatOptions, withTask } from "../src/workflows/lib/script.ts";
-import { ROLES } from "./support.ts";
+import { ROLES, pstackHost, FORGE_HOST } from "./support.ts";
 
 const profiles = {
   quick: { harness: "ncode", vendor: "a", description: "Small tasks", model: "quick", options: { ncode: { preset: "fast" } } },
@@ -102,3 +102,19 @@ test("scratch panels never inherit the author's model, effort or harness blocks"
   } }));
   expect(settings).toEqual({ harness: "claude", claude: { advisor: false }, cwd: "/real", box: { allow: ["project"] } });
 });
+
+test("preflight checks actual installations, approved forge and independent reviewers without taking a seat", async () => {
+  const made = await pstackHost({ installed:["lead","author","reviewer","verifier"], onlyBuiltins:[], benny:false });
+  try {
+    expect(await made.host.call(pstackPreflight,{ playbook:"feature", independent:true, forge:FORGE_HOST })).toEqual({available:true});
+    await expect(made.host.call(pstackPreflight,{ playbook:"feature", forge:"other.invalid" })).rejects.toThrow("authorized forge");
+    await expect(made.host.call(pstackPreflight,{ playbook:"investigation", independent:true })).rejects.toThrow("Independent review");
+    expect((await made.host.records.read()).filter(row=>row.type==="pstack.seat")).toHaveLength(0);
+    expect(made.harnesses.calls).toHaveLength(0);
+  } finally { await made.close(); }
+  const short = await pstackHost({installed:["lead"],onlyBuiltins:[],benny:false});
+  try {
+    expect(await short.host.call(pstackPreflight,{playbook:"investigation"})).toEqual({available:true});
+    await expect(short.host.call(pstackPreflight,{playbook:"bug-fix", forge:FORGE_HOST})).rejects.toThrow("harness unavailable");
+  } finally { await short.close(); }
+},30_000);

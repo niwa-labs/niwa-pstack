@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { Roles } from "./roles.ts";
 
-export { pstackSeat } from "./routing.ts";
+export { pstackSeat, pstackPreflight } from "./routing.ts";
 
 /** The roles the owner gave pstack, as its scripts read them. */
 export const pstackRoles = actionRef("pstack.roles", {

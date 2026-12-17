@@ -102,7 +102,7 @@ export function pstackPlugin<P extends PstackProfiles = {}>(options: PstackOptio
     api.offer(UI_MODULE, surface.uiModule);
     if (withResearch) registerResearch(api, research);
     registerPrBindings(api);
-    const assignedAuthor = registerSeats(api, roles, options, defaultCleanup);
+    const assignedAuthor = registerSeats(api, roles, options, defaultCleanup, forges);
     for (const one of upstreamActions(() => api.home())) api.action(one);
     api.action(action(pstackRoles, { recovery: "repeat", effect: "read", world: "niwa", run: () => roles }));
     const benny = options.benny;

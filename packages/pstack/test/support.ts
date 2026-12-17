@@ -202,13 +202,16 @@ function fakeProc(root: string): Plugin {
  * module, it says which session a token's mark names, so a session that attests is bound to its address; the mark
  * of a fake session is its native id.
  */
-function fakeSessions(harnesses: Harnesses): Binding {
+function fakeSessions(harnesses: Harnesses, installed: readonly string[]): Binding {
   const made_ = plugin("sessions", (api) => {
     api.action(action(harnessList, {
       recovery: "repeat",
       effect: "read",
       world: "niwa",
-      run: () => ({ items: [], total: 0 }),
+      run: ({ name }) => {
+        const items = installed.filter(id => !name || id.startsWith(name)).map(id => ({name:id, kind:"fake-kind"}));
+        return harnessList.output.parse({ items, total:items.length });
+      },
     }));
     api.action(
       action("session.start", {
@@ -344,6 +347,10 @@ export interface PstackHostOptions {
   readonly ci?: { readonly head?: string; readonly mergeResult?: string };
   /** More plugins, installed before the workflow module. */
   readonly plugins?: readonly Plugin[];
+  /** Harnesses advertised to clients that check role availability before launch. */
+  readonly installed?: readonly string[];
+  /** Build a host binding after creating its isolated checkout and home. */
+  readonly atCheckout?: (input: { repo: string; worktrees: string }) => readonly Plugin[];
   /** Gate built-in playbooks behind suite promotion. Default: false. */
   readonly gated?: boolean;
   /** Default worktree cleanup policy on the pstack plugin. Default: "on-land". */
@@ -405,7 +412,7 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
 
   const harnesses = new Harnesses();
   const agents = fakeAgents(harnesses);
-  const sessions = fakeSessions(harnesses);
+  const sessions = fakeSessions(harnesses, options.installed ?? []);
   const offeredAgents: AgentOffer[] = [];
   const ports = fakePorts(options.withoutPorts ?? []);
   const ci = { head: options.ci?.head ?? "success", mergeResult: options.ci?.mergeResult ?? "success" };
@@ -492,6 +499,7 @@ async function pstackHostAt(root: string, options: PstackHostOptions): Promise<P
     evidence({ bind: options.bind ?? addressingOf([sessions]) }),
     plan(),
     ...(options.plugins ?? []),
+    ...(options.atCheckout?.({ repo, worktrees: join(home, "worktrees") }) ?? []),
     ...(options.benny === false ? [] : ports.plugins),
     pstack,
     // The agents module reads the agents a plugin offers; this one only keeps them.
