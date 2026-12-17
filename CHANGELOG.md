@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 2026-12-17
+
+- Add read-only `pstack.preflight` to verify role harnesses, independent
+  review separation, and forge access before starting a run, returning
+  structured `{ available: false, reason }` responses on unavailability.
+- Update dependencies to `@niwa-labs/niwa` `^0.10.6` and `@niwa-labs/niwa-*`
+  `^0.7.0`.
+
 ## 0.6.1 — 2026-12-16
 
 - Update workspace lockfile to `@niwa-labs/niwa` `0.10.2`.

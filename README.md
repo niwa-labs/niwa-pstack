@@ -24,7 +24,7 @@ Benny is an optional agent that triages incoming reports, reproduces
 confirmed bugs and can open a draft pull request. Enable him with plugins
 that implement your issue tracker, report channel and product-control ports.
 
-Version 0.6.1 is the current release. The [changelog](CHANGELOG.md) lists every
+Version 0.7.0 is the current release. The [changelog](CHANGELOG.md) lists every
 version from the first.
 
 ## Add pstack to a source host

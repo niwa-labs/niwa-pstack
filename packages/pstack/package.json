@@ -1,6 +1,6 @@
 {
   "name": "@niwa-labs/niwa-pstack",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Durable engineering development playbooks composition for Niwa",
   "license": "MIT",
   "type": "module",
@@ -34,14 +34,14 @@
     "./ui": "./src/ui/index.tsx"
   },
   "dependencies": {
-    "@niwa-labs/niwa-evidence": "^0.6.0",
-    "@niwa-labs/niwa-forge": "^0.6.0",
-    "@niwa-labs/niwa-plan": "^0.6.0",
-    "@niwa-labs/niwa-watch": "^0.6.0",
+    "@niwa-labs/niwa-evidence": "^0.7.0",
+    "@niwa-labs/niwa-forge": "^0.7.0",
+    "@niwa-labs/niwa-plan": "^0.7.0",
+    "@niwa-labs/niwa-watch": "^0.7.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@niwa-labs/niwa": "^0.10.0",
+    "@niwa-labs/niwa": "^0.10.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -54,7 +54,7 @@
     }
   },
   "devDependencies": {
-    "@niwa-labs/niwa": "^0.10.2",
+    "@niwa-labs/niwa": "^0.10.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
